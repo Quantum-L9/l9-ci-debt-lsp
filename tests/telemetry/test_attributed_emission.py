@@ -297,3 +297,40 @@ def test_telemetry_fault_never_fails_activation(
     assert pointer.pack_id == PACK_A
     assert manager.load_active() is not None
     assert spooled(isolated_server) == []
+
+
+# --- Auditor findings (CI-CONSTELLATION v4, lane LSP-EMIT, PR #93) ----------
+# Added by the independent auditor. The builder must not edit, move or delete
+# the functions below; fix the emission path instead.
+
+
+async def test_audit_revocation_stops_emission_within_a_publication(
+    isolated_server: StatePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Consent revoked mid-publication stops every later diagnostic_shown.
+
+    Consent is read once per publication, and TelemetryService.emit gates only
+    on the policy mode, so after a revocation the rest of the publication's
+    diagnostics are still spooled. Revocation must stop further emission
+    immediately: only the event spooled before it may remain.
+    """
+    write_policy(isolated_server, mode="user_opt_in", consent="granted")
+    monkeypatch.setattr(server_module.server, "publish_diagnostics", lambda u, v: None)
+    monkeypatch.setattr(server_module, "to_lsp_diagnostic", lambda value: value)
+    telemetry = server_module.effectiveness_telemetry()
+    original = telemetry.diagnostic_shown
+
+    def shown_then_revoked(value: dict[str, object]) -> object:
+        result = original(value)
+        write_policy(isolated_server, mode="user_opt_in", consent="not_granted")
+        return result
+
+    monkeypatch.setattr(telemetry, "diagnostic_shown", shown_then_revoked)
+    shown = [diagnostic(f"L9-PYTHON-RULE-{index}") for index in range(5)]
+
+    await server_module.publish_callback("untitled:fixture", shown)
+    server_module.wait_for_telemetry(timeout=10)
+
+    assert [event["canonical_rule_id"] for event in spooled(isolated_server)] == [
+        "L9-PYTHON-RULE-0"
+    ]

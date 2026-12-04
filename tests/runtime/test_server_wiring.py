@@ -14,6 +14,7 @@ from lsprotocol.types import (
 import l9_debt_lsp.server as server_module
 from l9_debt_lsp import __version__
 from l9_debt_lsp.packs.paths import StatePaths
+from l9_debt_lsp.telemetry.paths import TelemetryPaths
 
 
 @pytest.fixture
@@ -105,11 +106,11 @@ def test_telemetry_report_ignores_payload_without_event(
     assert result["status"] == "ignored"
 
 
-def test_telemetry_report_accepts_diagnostic_shown_but_persists_nothing(
+def test_telemetry_report_refuses_diagnostic_shown_and_persists_nothing(
     isolated_telemetry: None,
 ) -> None:
-    # Default policy is disabled: the event is accepted and dispatched, but the
-    # underlying service persists nothing.
+    # Default (missing) policy grants no consent: the report is refused before
+    # any telemetry state is created, so nothing is persisted (#94).
     diagnostic = {
         "data": {
             "rule_pack_id": "pack_" + "a" * 64,
@@ -125,11 +126,9 @@ def test_telemetry_report_accepts_diagnostic_shown_but_persists_nothing(
     result = server_module.l9_telemetry_report(
         {"event": "diagnostic_shown", "diagnostic": diagnostic}
     )
-    assert result["status"] == "accepted"
+    assert result["status"] == "refused"
     assert result["event"] == "diagnostic_shown"
-    assert server_module.effectiveness_telemetry().service.health()["status"] == (
-        "disabled"
-    )
+    assert not TelemetryPaths(server_module.state_paths).root.exists()
 
 
 def test_telemetry_report_reports_error_for_unsupported_event(
