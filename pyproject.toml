@@ -32,6 +32,10 @@ l9-debt-lsp = "l9_debt_lsp.server:main"
 l9-debt-lsp-contracts = "l9_debt_lsp.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/l9_debt_lsp"]
+[tool.hatch.build.targets.wheel.force-include]
+# LSP schemas ship as package data so an installed wheel resolves them from
+# l9_debt_lsp/schemas/lsp; the repository copy stays at schemas/lsp.
+"schemas/lsp" = "l9_debt_lsp/schemas/lsp"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Put the repository root on sys.path so the test-support package
