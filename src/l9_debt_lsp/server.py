@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from lsprotocol.types import (
@@ -32,6 +34,10 @@ from l9_debt_lsp.diagnostics.lsp_types import (
 )
 from l9_debt_lsp.diagnostics.publisher import (
     DiagnosticPublisher,
+)
+from l9_debt_lsp.packs.activation import (
+    TELEMETRY_FAILURES,
+    telemetry_consent_granted,
 )
 from l9_debt_lsp.packs.paths import (
     StatePaths,
@@ -75,6 +81,70 @@ async def publish_callback(
         uri,
         [to_lsp_diagnostic(value) for value in diagnostics],
     )
+    schedule_diagnostics_shown(diagnostics)
+
+
+# Server-side telemetry never runs on the LSP event loop: spooling an event
+# rescans the whole queue on disk (TelemetrySpool.enforce_limits), which would
+# hold up later document changes and cancellations. One worker thread keeps
+# spool writes serialized; at most TELEMETRY_BACKLOG publications may wait, and
+# beyond that a publication's telemetry is dropped rather than delaying the
+# editor (telemetry fails closed, ADR-LSP-021..023).
+TELEMETRY_BACKLOG = 64
+_telemetry_executor = ThreadPoolExecutor(
+    max_workers=1,
+    thread_name_prefix="l9-telemetry",
+)
+_telemetry_backlog = threading.BoundedSemaphore(TELEMETRY_BACKLOG)
+# Serializes access to the shared EffectivenessTelemetry between the worker
+# and the client-report handler, one event at a time.
+_telemetry_lock = threading.Lock()
+
+
+def schedule_diagnostics_shown(diagnostics: list[dict[str, object]]) -> bool:
+    """Queue server-side ``diagnostic_shown`` emission off the event loop.
+
+    Returns whether the publication was queued; ``False`` when there is
+    nothing to emit or the bounded backlog is full.
+    """
+    if not diagnostics:
+        return False
+    if not _telemetry_backlog.acquire(blocking=False):
+        return False
+    future = _telemetry_executor.submit(emit_diagnostics_shown, list(diagnostics))
+    future.add_done_callback(lambda _done: _telemetry_backlog.release())
+    return True
+
+
+def wait_for_telemetry(timeout: float | None = None) -> None:
+    """Block until every previously queued telemetry task has finished.
+
+    The single worker runs tasks in order, so a no-op submitted now completes
+    only after everything queued before it.
+    """
+    marker: Future[None] = _telemetry_executor.submit(lambda: None)
+    marker.result(timeout=timeout)
+
+
+def emit_diagnostics_shown(diagnostics: list[dict[str, object]]) -> None:
+    """Spool a server-side ``diagnostic_shown`` per published diagnostic.
+
+    Only under granted telemetry consent; the consent check reads the stored
+    policy without creating one, so the default leaves no footprint. Each event
+    carries the diagnostic's pack id/version, corpus snapshot and canonical rule
+    id. Runs on the telemetry worker (see ``schedule_diagnostics_shown``);
+    telemetry fails closed (ADR-LSP-021..023).
+    """
+    if not diagnostics:
+        return
+    try:
+        if not telemetry_consent_granted(paths=state_paths, schema_root=SCHEMA_ROOT):
+            return
+        for diagnostic in diagnostics:
+            with _telemetry_lock:
+                effectiveness_telemetry().diagnostic_shown(diagnostic)
+    except TELEMETRY_FAILURES:
+        return
 
 
 publisher = DiagnosticPublisher(
@@ -317,7 +387,8 @@ def l9_telemetry_report(
     # propagate. Exception (not BaseException) keeps cancellation propagating.
     # nosemgrep: l9.baseline.python.broad-except
     try:
-        _dispatch_telemetry(effectiveness_telemetry(), event, payload)
+        with _telemetry_lock:
+            _dispatch_telemetry(effectiveness_telemetry(), event, payload)
     except Exception:
         return {"status": "error"}
     return {"status": "accepted", "event": event}

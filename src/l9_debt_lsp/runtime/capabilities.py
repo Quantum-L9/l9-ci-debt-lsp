@@ -59,7 +59,9 @@ def phase_capabilities() -> dict[str, Any]:
             "telemetry_retry": True,
             "telemetry_dead_letter": True,
             "diagnostic_dispositions": True,
-            "rule_outcomes": True,
+            # No code path emits a `rule_outcome` event, so the capability is
+            # not advertised; a capability claims only what is emitted.
+            "rule_outcomes": False,
             "quick_fix_outcomes": True,
             "latency_bucket_events": True,
             "telemetry_health": True,
