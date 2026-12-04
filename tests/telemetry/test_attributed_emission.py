@@ -9,6 +9,7 @@ policy leaves no telemetry footprint at all.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ import l9_debt_lsp.server as server_module
 from l9_debt_lsp.contracts.schema import SchemaValidator
 from l9_debt_lsp.packs.activation import ActivationManager
 from l9_debt_lsp.packs.paths import StatePaths
+from l9_debt_lsp.runtime.capabilities import phase_capabilities
 from l9_debt_lsp.telemetry.models import TelemetryPolicy
 from l9_debt_lsp.telemetry.paths import TelemetryPaths
 from l9_debt_lsp.telemetry.policy import TelemetryPolicyStore
@@ -205,6 +207,23 @@ async def test_publish_without_consent_publishes_but_spools_nothing(
 
     assert len(published) == 1
     assert spooled(isolated_server) == []
+
+
+def test_rule_outcomes_capability_matches_emission() -> None:
+    """A capability claims only what some code path actually emits.
+
+    The ``"rule_outcome"`` literal appears in source only where the event type
+    is declared as supported; no code path emits it, so the ``rule_outcomes``
+    capability must not be advertised.
+    """
+    source = ROOT / "src" / "l9_debt_lsp"
+    occurrences = sorted(
+        str(path.relative_to(source))
+        for path in source.rglob("*.py")
+        for _ in re.finditer(r'"rule_outcome"', path.read_text(encoding="utf-8"))
+    )
+    assert occurrences == ["telemetry/events.py"]
+    assert phase_capabilities()["capabilities"]["rule_outcomes"] is False
 
 
 def test_telemetry_fault_never_fails_activation(
