@@ -10,6 +10,7 @@ policy leaves no telemetry footprint at all.
 from __future__ import annotations
 
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -168,6 +169,7 @@ async def test_publish_emits_attributed_diagnostic_shown_under_consent(
     shown = [diagnostic("L9-PYTHON-BROAD-EXCEPT"), diagnostic("L9-PYTHON-OTHER")]
 
     await server_module.publish_callback("untitled:fixture", shown)
+    server_module.wait_for_telemetry(timeout=10)
 
     assert len(published) == 1
     events = spooled(isolated_server)
@@ -204,9 +206,64 @@ async def test_publish_without_consent_publishes_but_spools_nothing(
     await server_module.publish_callback(
         "untitled:fixture", [diagnostic("L9-PYTHON-BROAD-EXCEPT")]
     )
+    server_module.wait_for_telemetry(timeout=10)
 
     assert len(published) == 1
     assert spooled(isolated_server) == []
+
+
+async def test_publish_does_not_wait_for_telemetry(
+    isolated_server: StatePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spooling runs on the telemetry worker, never on the LSP event loop."""
+    release = threading.Event()
+    started = threading.Event()
+
+    def blocked_emit(_diagnostics: list[dict[str, object]]) -> None:
+        started.set()
+        release.wait(timeout=10)
+
+    monkeypatch.setattr(server_module, "emit_diagnostics_shown", blocked_emit)
+    published: list[tuple[str, list[object]]] = []
+    monkeypatch.setattr(
+        server_module.server,
+        "publish_diagnostics",
+        lambda uri, values: published.append((uri, values)),
+    )
+    monkeypatch.setattr(server_module, "to_lsp_diagnostic", lambda value: value)
+    try:
+        await server_module.publish_callback(
+            "untitled:fixture", [diagnostic("L9-PYTHON-BROAD-EXCEPT")]
+        )
+        # Publication returned while telemetry is still blocked on the worker.
+        assert len(published) == 1
+        assert started.wait(timeout=10)
+        assert not release.is_set()
+    finally:
+        release.set()
+        server_module.wait_for_telemetry(timeout=10)
+
+
+def test_full_backlog_drops_telemetry_instead_of_queueing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        server_module, "_telemetry_backlog", threading.BoundedSemaphore(1)
+    )
+    release = threading.Event()
+    monkeypatch.setattr(
+        server_module,
+        "emit_diagnostics_shown",
+        lambda _diagnostics: release.wait(timeout=10),
+    )
+    try:
+        shown = [diagnostic("L9-PYTHON-BROAD-EXCEPT")]
+        assert server_module.schedule_diagnostics_shown(shown) is True
+        assert server_module.schedule_diagnostics_shown(shown) is False
+        assert server_module.schedule_diagnostics_shown([]) is False
+    finally:
+        release.set()
+        server_module.wait_for_telemetry(timeout=10)
 
 
 def test_rule_outcomes_capability_matches_emission() -> None:
