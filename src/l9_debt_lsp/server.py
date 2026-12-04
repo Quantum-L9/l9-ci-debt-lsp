@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
@@ -138,10 +139,15 @@ def emit_diagnostics_shown(diagnostics: list[dict[str, object]]) -> None:
     if not diagnostics:
         return
     try:
-        if not telemetry_consent_granted(paths=state_paths, schema_root=SCHEMA_ROOT):
-            return
         for diagnostic in diagnostics:
             with _telemetry_lock:
+                # Consent is read again for every event: a revocation during a
+                # publication stops the very next event, not the next
+                # publication. The read never creates a policy.
+                if not telemetry_consent_granted(
+                    paths=state_paths, schema_root=SCHEMA_ROOT
+                ):
+                    return
                 effectiveness_telemetry().diagnostic_shown(diagnostic)
     except TELEMETRY_FAILURES:
         return
@@ -387,44 +393,63 @@ def l9_telemetry_report(
     # propagate. Exception (not BaseException) keeps cancellation propagating.
     # nosemgrep: l9.baseline.python.broad-except
     try:
+        action = _telemetry_action(event, payload)
         with _telemetry_lock:
-            _dispatch_telemetry(effectiveness_telemetry(), event, payload)
+            # Same consent gate as server-side emission (#94): spool only under
+            # granted or organization_required consent. A missing policy is
+            # read as not granted and is never created.
+            if not telemetry_consent_granted(
+                paths=state_paths, schema_root=SCHEMA_ROOT
+            ):
+                return {
+                    "status": "refused",
+                    "event": event,
+                    "reason": "telemetry consent not granted",
+                }
+            action(effectiveness_telemetry())
     except Exception:
         return {"status": "error"}
     return {"status": "accepted", "event": event}
 
 
-def _dispatch_telemetry(
-    telemetry: EffectivenessTelemetry,
+def _telemetry_action(
     event: str,
     payload: dict[str, Any],
-) -> None:
+) -> Callable[[EffectivenessTelemetry], None]:
+    """Resolve a client report to the emission it asks for, without emitting.
+
+    Raises ``ValueError`` for an unsupported event or payload shape, so the
+    report is classified before any consent read or telemetry state exists.
+    """
     diagnostic = payload.get("diagnostic")
     provenance = payload.get("provenance")
+    action = payload.get("action")
+    analysis = payload.get("analysis")
     if event == "diagnostic_shown" and isinstance(diagnostic, dict):
-        telemetry.diagnostic_shown(diagnostic)
-    elif event == "diagnostic_dismissed" and isinstance(diagnostic, dict):
-        telemetry.diagnostic_dismissed(diagnostic)
-    elif event == "false_positive_disposition" and isinstance(diagnostic, dict):
-        telemetry.disposition(
+        return lambda telemetry: telemetry.diagnostic_shown(diagnostic)
+    if event == "diagnostic_dismissed" and isinstance(diagnostic, dict):
+        return lambda telemetry: telemetry.diagnostic_dismissed(diagnostic)
+    if event == "false_positive_disposition" and isinstance(diagnostic, dict):
+        disposition = str(payload.get("disposition", "unknown"))
+        return lambda telemetry: telemetry.disposition(
             diagnostic=diagnostic,
-            disposition=str(payload.get("disposition", "unknown")),
+            disposition=disposition,
         )
-    elif event == "quick_fix_offered" and isinstance(payload.get("action"), dict):
-        telemetry.quick_fix_offered(payload["action"])
-    elif event == "quick_fix_applied" and isinstance(provenance, dict):
-        telemetry.quick_fix_applied(provenance)
-    elif event == "quick_fix_rejected" and isinstance(provenance, dict):
-        telemetry.quick_fix_rejected(provenance)
-    elif event == "quick_fix_outcome" and isinstance(provenance, dict):
-        telemetry.quick_fix_outcome(
+    if event == "quick_fix_offered" and isinstance(action, dict):
+        return lambda telemetry: telemetry.quick_fix_offered(action)
+    if event == "quick_fix_applied" and isinstance(provenance, dict):
+        return lambda telemetry: telemetry.quick_fix_applied(provenance)
+    if event == "quick_fix_rejected" and isinstance(provenance, dict):
+        return lambda telemetry: telemetry.quick_fix_rejected(provenance)
+    if event == "quick_fix_outcome" and isinstance(provenance, dict):
+        outcome = str(payload.get("outcome", "outcome_unknown"))
+        return lambda telemetry: telemetry.quick_fix_outcome(
             provenance=provenance,
-            outcome=str(payload.get("outcome", "outcome_unknown")),
+            outcome=outcome,
         )
-    elif event == "latency_bucket" and isinstance(payload.get("analysis"), dict):
-        telemetry.analysis_latency(payload["analysis"])
-    else:
-        raise ValueError(f"unsupported telemetry event: {event}")
+    if event == "latency_bucket" and isinstance(analysis, dict):
+        return lambda telemetry: telemetry.analysis_latency(analysis)
+    raise ValueError(f"unsupported telemetry event: {event}")
 
 
 @server.feature("l9/serverCapabilities")
