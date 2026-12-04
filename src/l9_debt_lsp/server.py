@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 from lsprotocol.types import (
@@ -27,6 +26,7 @@ from l9_debt_lsp.analysis.identity import (
     workspace_identity,
 )
 from l9_debt_lsp.analysis.models import PackContext
+from l9_debt_lsp.cli import schema_root
 from l9_debt_lsp.diagnostics.lsp_types import (
     to_lsp_diagnostic,
 )
@@ -57,7 +57,7 @@ from l9_debt_lsp.runtime.telemetry_service import (
 
 SERVER_NAME = "l9-ci-debt-lsp"
 SERVER_VERSION = __version__
-SCHEMA_ROOT = Path("schemas/lsp").resolve()
+SCHEMA_ROOT = schema_root()
 
 server = LanguageServer(
     SERVER_NAME,

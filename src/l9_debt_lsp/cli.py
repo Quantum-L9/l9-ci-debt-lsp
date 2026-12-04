@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Sequence
+from importlib.resources import files
 from pathlib import Path
 
 from . import __version__
@@ -20,7 +21,16 @@ from .telemetry.service import TelemetryService
 
 
 def schema_root() -> Path:
-    return Path("schemas/lsp").resolve()
+    """Return the LSP schema directory for both install modes, never the cwd.
+
+    A wheel carries the schemas as package data (pyproject force-include); an
+    editable install or a source checkout reads the repository ``schemas/lsp``
+    located from this module's own path.
+    """
+    packaged = files("l9_debt_lsp") / "schemas" / "lsp"
+    if packaged.is_dir():
+        return Path(str(packaged)).resolve()
+    return Path(__file__).resolve().parents[2] / "schemas" / "lsp"
 
 
 def state_paths(value: Path | None) -> StatePaths:
