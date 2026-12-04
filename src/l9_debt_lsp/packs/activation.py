@@ -7,6 +7,7 @@ from l9_debt_lsp import __version__
 from l9_debt_lsp.contracts.errors import SchemaValidationError
 from l9_debt_lsp.contracts.schema import SchemaValidator
 from l9_debt_lsp.telemetry.errors import TelemetryError
+from l9_debt_lsp.telemetry.models import SPOOL_CONSENT
 from l9_debt_lsp.telemetry.paths import TelemetryPaths
 from l9_debt_lsp.telemetry.policy import TelemetryPolicyStore
 from l9_debt_lsp.telemetry.service import TelemetryService
@@ -25,10 +26,9 @@ from .store import PackStore
 from .time import format_utc, utc_now
 
 TELEMETRY_CLIENT_NAME = "l9-ci-debt-lsp"
-# Consent values under which attributed events may be spooled: an individual
-# opt-in, or an organization policy that requires telemetry. Every other value
-# (not_granted, not_required, organization_disabled) spools nothing.
-GRANTED_CONSENT = frozenset({"granted", "organization_required"})
+# Consent values under which attributed events may be spooled; one definition,
+# shared with TelemetryService.emit.
+GRANTED_CONSENT = SPOOL_CONSENT
 # Failures that must never turn a successful pack transition or diagnostic
 # publication into an error: telemetry fails closed (ADR-LSP-021..023).
 TELEMETRY_FAILURES = (TelemetryError, SchemaValidationError, OSError, ValueError)

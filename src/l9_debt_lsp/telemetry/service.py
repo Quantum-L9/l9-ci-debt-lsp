@@ -54,8 +54,10 @@ class TelemetryService:
         event_type: str,
         **values: Any,
     ) -> TelemetryEvent | None:
+        # The policy is read for every event, so consent revoked between two
+        # events stops the second one (ADR-LSP-021..023).
         policy = self.policy_store.load()
-        if not policy.persistence_enabled:
+        if not policy.spool_allowed:
             return None
         event = self.factory.create(
             event_type=event_type,
