@@ -33,6 +33,10 @@ from l9_debt_lsp.diagnostics.lsp_types import (
 from l9_debt_lsp.diagnostics.publisher import (
     DiagnosticPublisher,
 )
+from l9_debt_lsp.packs.activation import (
+    TELEMETRY_FAILURES,
+    telemetry_consent_granted,
+)
 from l9_debt_lsp.packs.paths import (
     StatePaths,
     default_state_root,
@@ -75,6 +79,27 @@ async def publish_callback(
         uri,
         [to_lsp_diagnostic(value) for value in diagnostics],
     )
+    emit_diagnostics_shown(diagnostics)
+
+
+def emit_diagnostics_shown(diagnostics: list[dict[str, object]]) -> None:
+    """Spool a server-side ``diagnostic_shown`` per published diagnostic.
+
+    Only under granted telemetry consent; the consent check reads the stored
+    policy without creating one, so the default leaves no footprint. Each event
+    carries the diagnostic's pack id/version, corpus snapshot and canonical rule
+    id. Telemetry fails closed and never blocks publication (ADR-LSP-021..023).
+    """
+    if not diagnostics:
+        return
+    try:
+        if not telemetry_consent_granted(paths=state_paths, schema_root=SCHEMA_ROOT):
+            return
+        telemetry = effectiveness_telemetry()
+        for diagnostic in diagnostics:
+            telemetry.diagnostic_shown(diagnostic)
+    except TELEMETRY_FAILURES:
+        return
 
 
 publisher = DiagnosticPublisher(

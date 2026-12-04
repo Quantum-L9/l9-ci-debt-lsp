@@ -3,7 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from l9_debt_lsp import __version__
+from l9_debt_lsp.contracts.errors import SchemaValidationError
 from l9_debt_lsp.contracts.schema import SchemaValidator
+from l9_debt_lsp.telemetry.errors import TelemetryError
+from l9_debt_lsp.telemetry.paths import TelemetryPaths
+from l9_debt_lsp.telemetry.policy import TelemetryPolicyStore
+from l9_debt_lsp.telemetry.service import TelemetryService
 
 from .errors import ActivationError, RollbackError
 from .hashing import namespaced_hash
@@ -18,6 +24,32 @@ from .retirement import RetirementRegistry
 from .store import PackStore
 from .time import format_utc, utc_now
 
+TELEMETRY_CLIENT_NAME = "l9-ci-debt-lsp"
+# Consent values under which attributed events may be spooled: an individual
+# opt-in, or an organization policy that requires telemetry. Every other value
+# (not_granted, not_required, organization_disabled) spools nothing.
+GRANTED_CONSENT = frozenset({"granted", "organization_required"})
+# Failures that must never turn a successful pack transition or diagnostic
+# publication into an error: telemetry fails closed (ADR-LSP-021..023).
+TELEMETRY_FAILURES = (TelemetryError, SchemaValidationError, OSError, ValueError)
+
+
+def telemetry_consent_granted(*, paths: StatePaths, schema_root: Path) -> bool:
+    """Return whether the stored telemetry policy grants consent.
+
+    A missing policy is the default (consent ``not_granted``). It is read, never
+    created, so a server or CLI run under the default leaves no telemetry
+    footprint on disk.
+    """
+    policy_path = TelemetryPaths(paths).policy
+    if not policy_path.is_file():
+        return False
+    policy = TelemetryPolicyStore(
+        path=policy_path,
+        schema_path=schema_root / "telemetry-policy.schema.json",
+    ).load()
+    return policy.consent in GRANTED_CONSENT
+
 
 class ActivationManager:
     def __init__(
@@ -27,6 +59,7 @@ class ActivationManager:
         schema_root: Path,
     ) -> None:
         self.paths = paths
+        self.schema_root = schema_root
         self.store = PackStore(
             packs_root=paths.packs,
             staging_root=paths.staging,
@@ -93,7 +126,6 @@ class ActivationManager:
                 status="succeeded",
                 limitations=[],
             )
-            return pointer
         except Exception as error:
             self._append_history(
                 operation=operation,
@@ -105,6 +137,45 @@ class ActivationManager:
                 limitations=[str(error)],
             )
             raise ActivationError(f"atomic pack activation failed: {error}") from error
+        # Emitted only after the transition is durable, and outside the block
+        # above, so a telemetry fault can never be recorded as a failed
+        # activation.
+        self._emit_transition(operation=operation, pointer=pointer)
+        return pointer
+
+    def _emit_transition(
+        self,
+        *,
+        operation: str,
+        pointer: ActivationPointer,
+    ) -> None:
+        """Spool ``pack_activated`` / ``pack_rollback`` under granted consent.
+
+        A pack transition is not a single rule, so ``canonical_rule_id`` stays
+        null rather than being invented; the pack id, version and corpus
+        snapshot carry the attribution.
+        """
+        event_type = "pack_rollback" if operation == "rollback" else "pack_activated"
+        try:
+            if not telemetry_consent_granted(
+                paths=self.paths,
+                schema_root=self.schema_root,
+            ):
+                return
+            TelemetryService(
+                paths=TelemetryPaths(self.paths),
+                schema_root=self.schema_root,
+                client_name=TELEMETRY_CLIENT_NAME,
+                client_version=__version__,
+                lsp_version=__version__,
+            ).emit(
+                event_type=event_type,
+                rule_pack_id=pointer.pack_id,
+                rule_pack_version=pointer.pack_version,
+                corpus_snapshot=pointer.corpus_snapshot,
+            )
+        except TELEMETRY_FAILURES:
+            return
 
     def rollback(self) -> ActivationPointer:
         previous = self.load_previous()
