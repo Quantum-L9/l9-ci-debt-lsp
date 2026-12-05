@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from l9_debt_lsp.analysis.models import WorkspaceSessionState
 from l9_debt_lsp.analysis.workspace import WorkspaceManager
 
 from .errors import DiagnosticPublicationError
 from .models import DiagnosticPublication
+
+LOGGER = logging.getLogger(__name__)
 
 PublishCallback = Callable[
     [str, list[dict[str, object]]],
@@ -52,19 +56,21 @@ class DiagnosticPublisher:
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
             state = self._workspaces.get_workspace_nowait(publication.workspace_id)
-            if state.state != "open":
-                return False
-            overlay = state.documents.get(publication.document_id)
-            if overlay is None or overlay.state != "open":
-                return False
-            if overlay.version != publication.document_version:
-                return False
-            if state.generation != publication.workspace_generation:
-                return False
-            if (
-                state.active_pack is None
-                or state.active_pack.pack_id != publication.rule_pack_id
-            ):
+            reason = self._stale_reason(state, publication)
+            if reason is not None:
+                # A stale publication is dropped on purpose, never silently:
+                # WARNING reaches stderr even though the server configures no
+                # logging (stdout carries the LSP stream).
+                LOGGER.warning(
+                    "dropped stale diagnostic publication %s for %s "
+                    "(document %s version %s, generation %s): %s",
+                    publication.publication_id,
+                    publication.document_uri,
+                    publication.document_id,
+                    publication.document_version,
+                    publication.workspace_generation,
+                    reason,
+                )
                 return False
             diagnostics = [value.as_dict() for value in publication.diagnostics]
             try:
@@ -105,3 +111,25 @@ class DiagnosticPublisher:
         document_id: str,
     ) -> PublicationState | None:
         return self._published.get((workspace_id, document_id))
+
+    @staticmethod
+    def _stale_reason(
+        state: WorkspaceSessionState,
+        publication: DiagnosticPublication,
+    ) -> str | None:
+        """Why ``publication`` no longer matches the workspace, or ``None``."""
+        if state.state != "open":
+            return "workspace is no longer open"
+        overlay = state.documents.get(publication.document_id)
+        if overlay is None or overlay.state != "open":
+            return "document is no longer open"
+        if overlay.version != publication.document_version:
+            return f"document version advanced to {overlay.version}"
+        if state.generation != publication.workspace_generation:
+            return f"workspace generation advanced to {state.generation}"
+        if (
+            state.active_pack is None
+            or state.active_pack.pack_id != publication.rule_pack_id
+        ):
+            return "active pack changed"
+        return None
