@@ -41,20 +41,25 @@ from .sdk_projection import project_findings
 EVALUATION_MODULE = "l9_ci.evaluation"
 SUPPORTED_PROTOCOL = "l9.source-evaluation"
 SUPPORTED_MAJOR = 1
-DEFAULT_RULESET = "l9-standard"
+# l9-baseline is the packaged profile that runs offline; l9-standard adds the
+# community registry ruleset and needs network access. A workspace may name
+# another packaged profile through L9_SDK_RULESET.
+DEFAULT_RULESET = "l9-baseline"
 RULESET_ENV = "L9_SDK_RULESET"
 
 # Document path suffix by LSP language id, for documents (such as ``untitled:``)
 # whose URI carries no usable file name. The SDK derives the language from it.
+# Only languages the SDK evaluator supports (l9_ci 2.1.0: .py, .pyi, .ts, .tsx);
+# any other document is refused by the SDK and reported incomplete.
 LANGUAGE_SUFFIX = {
     "python": ".py",
-    "javascript": ".js",
-    "javascriptreact": ".jsx",
     "typescript": ".ts",
     "typescriptreact": ".tsx",
-    "go": ".go",
-    "java": ".java",
 }
+# A PackRuleset pack_id must match the SDK's pack identity form (ADR 0026,
+# l9_ci.evaluation at a187568: lowercase, at most 64 characters). Intelligence
+# pack ids (pack_<64 hex>) do not; operator decision D14 is pending.
+_PACK_RULESET_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.]*$")
 
 ImportModule = Callable[[str], ModuleType]
@@ -301,11 +306,19 @@ class SourceEvaluatorSession:
 
     @staticmethod
     def _pack_limitations(pack: PackContext) -> tuple[str, ...]:
+        """Why the active pack is not passed to the SDK; never a failure.
+
+        The profile findings are returned either way (ADR 0026 decision 2a).
+        """
+        if not _PACK_RULESET_ID.fullmatch(pack.pack_id):
+            return (
+                f"Active pack {pack.pack_id} not executable: pack identity "
+                "incompatible, D14; only the packaged SDK profile was evaluated.",
+            )
         # The LSP's defense-pack consumer contract admits rule kinds ast_grep,
         # sdk_architecture_contract and generated_invariant, none of which is a
         # Semgrep rule, so no installed pack can supply a PackRuleset to the
-        # Semgrep-only evaluator (ADR 0026 decision 2a). Only the packaged
-        # profile runs; that is stated, never implied.
+        # Semgrep-only evaluator.
         return (
             f"Active pack {pack.pack_id} has no Semgrep-kind rules; only the "
             "packaged SDK profile was evaluated.",

@@ -91,7 +91,7 @@ class Evaluation:
     limitations: tuple[str, ...] = ()
     complete: bool = True
     path: str = "app.py"
-    ruleset: str = "l9-standard"
+    ruleset: str = "l9-baseline"
 
 
 class Refused(Exception):
@@ -205,7 +205,7 @@ async def test_projection_validates_against_the_consumer_schema() -> None:
         "end_character": 7,
     }
     assert [item["evidence_id"] for item in finding["evidence"]] == ["evidence_1"]
-    assert sdk.calls == [("app.py", TEXT, "l9-standard")]
+    assert sdk.calls == [("app.py", TEXT, "l9-baseline")]
 
 
 async def test_evaluation_runs_on_a_worker_thread() -> None:
@@ -346,11 +346,33 @@ async def test_unprojectable_findings_are_dropped_with_a_limitation() -> None:
     assert any("unknown evidence" in item for item in result.limitations)
 
 
+async def test_incompatible_pack_identity_is_a_named_limitation() -> None:
+    """D14: an Intelligence pack id (pack_<64 hex>) is not a PackRuleset id."""
+    sdk = FakeSDK()
+    result = await evaluate(await opened(sdk))
+    assert result.complete is True
+    assert len(result.findings) == 1
+    assert any(
+        PACK.pack_id in item
+        and "not executable: pack identity incompatible, D14" in item
+        for item in result.limitations
+    )
+
+
 async def test_pack_without_semgrep_rules_is_a_limitation_not_a_failure() -> None:
-    result = await evaluate(await opened(FakeSDK()))
+    pack = PackContext(**{**PACK.__dict__, "pack_id": "l9-defense"})
+    sdk = FakeSDK()
+    session = await opened(sdk)
+    result = await session.evaluate_document(
+        workspace_id=WORKSPACE,
+        document_id=DOCUMENT,
+        version=1,
+        pack=pack,
+        cancellation=CancellationToken(),
+    )
     assert result.complete is True
     assert any(
-        PACK.pack_id in item and "no Semgrep-kind rules" in item
+        "l9-defense" in item and "no Semgrep-kind rules" in item
         for item in result.limitations
     )
 
