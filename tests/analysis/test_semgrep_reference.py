@@ -32,7 +32,6 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from l9_debt_lsp.analysis.cancellation import CancellationToken
 from l9_debt_lsp.analysis.models import PackContext
 from l9_debt_lsp.analysis.pack_references import SemgrepReference
-from l9_debt_lsp.analysis.sdk_session import SourceEvaluatorSession
 from l9_debt_lsp.contracts.compatibility import (
     current_platform,
     evaluate_compatibility,
@@ -49,8 +48,10 @@ from tests.analysis.test_sdk_session import (
     DOCUMENT,
     PACK,
     WORKSPACE,
+    Evaluation,
     FakeSDK,
     opened,
+    sha,
 )
 from tests.runtime.test_publish_over_jsonrpc import (
     KNOWN_BAD,
@@ -415,26 +416,18 @@ def test_unknown_rule_kinds_are_still_refused(tmp_path: Path) -> None:
     assert result.checks["runtime_rule_kinds_supported"] is False
 
 
-async def test_unreadable_packaged_rule_metadata_is_a_limitation() -> None:
-    """Without the SDK's packaged rule metadata no reference counts as run."""
+async def test_an_unconfirmed_reference_on_a_clean_document_is_a_limitation() -> None:
+    """No finding confirms the reference ran, so a clean result is not claimed.
 
-    def no_rulesets(name: str) -> Any:
-        raise ImportError(f"No module named {name!r}")
-
-    session = SourceEvaluatorSession(FakeSDK().probe(), import_module=no_rulesets)
+    The SDK's public API cannot list a profile's rules, so a document with no
+    finding for the reference cannot prove the reference executed.
+    """
     reference = SemgrepReference(
         CANONICAL_RULE_ID, CANDIDATE_ID, PROVIDER_RULE_ID, "l9-baseline"
     )
     pack = _context_with((reference,))
-    await session.open_workspace(workspace_id=WORKSPACE, pack=pack)
-    await session.open_document(
-        workspace_id=WORKSPACE,
-        document_id=DOCUMENT,
-        uri="file:///repo/src/app.py",
-        language_id="python",
-        version=1,
-        text="x = 1\n",
-    )
+    clean = FakeSDK(respond=lambda text: Evaluation(content_sha256=sha(text)))
+    session = await opened(clean, text="x = 1\n")
     result = await session.evaluate_document(
         workspace_id=WORKSPACE,
         document_id=DOCUMENT,
@@ -442,10 +435,9 @@ async def test_unreadable_packaged_rule_metadata_is_a_limitation() -> None:
         pack=pack,
         cancellation=CancellationToken(),
     )
+    assert result.findings == ()
     assert any(
-        CANDIDATE_ID in item
-        and "could not be read" in item
-        and "it was not evaluated" in item
+        CANDIDATE_ID in item and "it was not evaluated as clean" in item
         for item in result.limitations
     )
 

@@ -20,13 +20,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from types import ModuleType
 from typing import Any
-
-import yaml
 
 SEMGREP_REFERENCE_KIND = "semgrep_reference"
 REFERENCE_SCHEMA = "l9.semgrep-rule-reference/v1"
@@ -47,54 +43,6 @@ class SemgrepReference:
 class PackReferences:
     references: tuple[SemgrepReference, ...] = ()
     limitations: tuple[str, ...] = ()
-
-
-#: The SDK module that ships its packaged Semgrep rule files as data. Only its
-#: rule metadata is read (rule id and ``metadata.l9.canonical_rule_id``), to
-#: confirm a reference can match a finding; nothing here runs a scanner.
-RULESETS_MODULE = "l9_ci.rulesets.semgrep"
-
-
-@dataclass(frozen=True)
-class PackagedRules:
-    """Packaged rule id -> canonical rule id for one profile, or why unknown."""
-
-    identities: dict[str, str] | None
-    reason: str = ""
-
-
-def packaged_rule_identities(
-    ruleset: str, import_module: Callable[[str], ModuleType]
-) -> PackagedRules:
-    """The L9 rules the SDK packages for ``ruleset``, by provider rule id.
-
-    A profile that does not include the packaged L9 ruleset packages none.
-    Any failure to read the metadata is reported, never treated as empty
-    coverage that happens to match nothing.
-    """
-    try:
-        module = import_module(RULESETS_MODULE)
-        profile = module.resolve_profile(ruleset)
-        if not profile.include_l9_ruleset:
-            return PackagedRules(identities={})
-        identities: dict[str, str] = {}
-        for language in module.SUPPORTED_LANGUAGES:
-            for path in sorted(Path(module.ruleset_dir(language)).glob("*.yml")):
-                document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-                for rule in document.get("rules", []) or []:
-                    if not isinstance(rule, dict):
-                        continue
-                    metadata = rule.get("metadata") or {}
-                    l9 = metadata.get("l9") if isinstance(metadata, dict) else None
-                    canonical = (
-                        l9.get("canonical_rule_id") if isinstance(l9, dict) else None
-                    )
-                    rule_id = rule.get("id")
-                    if isinstance(rule_id, str) and isinstance(canonical, str):
-                        identities[rule_id] = canonical
-    except Exception as error:  # any failure is a limitation, never coverage
-        return PackagedRules(identities=None, reason=f"{type(error).__name__}: {error}")
-    return PackagedRules(identities=identities)
 
 
 def _text(value: Any) -> str:
