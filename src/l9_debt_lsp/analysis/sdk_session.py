@@ -355,18 +355,22 @@ class SourceEvaluatorSession:
     def _pack_limitations(pack: PackContext) -> tuple[str, ...]:
         """Why the active pack is not passed to the SDK; never a failure.
 
-        The profile findings are returned either way (ADR 0026 decision 2a).
+        Pack identity is pending operator decision D14 for every pack, so
+        every evaluation names it. The profile findings are returned either
+        way (ADR 0026 decision 2a).
         """
         if not _PACK_RULESET_ID.fullmatch(pack.pack_id):
             return (
                 f"Active pack {pack.pack_id} not executable: pack identity "
                 "incompatible, D14; only the packaged SDK profile was evaluated.",
             )
-        # The LSP's defense-pack consumer contract admits rule kinds ast_grep,
-        # sdk_architecture_contract and generated_invariant, none of which is a
-        # Semgrep rule, so no installed pack can supply a PackRuleset to the
-        # Semgrep-only evaluator.
+        # The id fits the SDK form, but pack identity is still undecided (D14),
+        # and the LSP's defense-pack consumer contract admits rule kinds
+        # ast_grep, sdk_architecture_contract and generated_invariant, none of
+        # which is a Semgrep rule, so no installed pack can supply a
+        # PackRuleset to the Semgrep-only evaluator.
         return (
-            f"Active pack {pack.pack_id} has no Semgrep-kind rules; only the "
-            "packaged SDK profile was evaluated.",
+            f"Active pack {pack.pack_id} not executable: pack identity pending "
+            "operator decision D14; only the packaged SDK profile was evaluated.",
+            f"Active pack {pack.pack_id} has no Semgrep-kind rules.",
         )
