@@ -240,7 +240,7 @@ class AnalysisScheduler:
         except StaleAnalysisResultError as error:
             latency_ms = (time.monotonic() - started) * 1000.0
             # A stale result is never published; say so rather than drop it.
-            LOGGER.info(
+            LOGGER.warning(
                 "analysis %s for document %s version %s is stale and will not "
                 "be published: %s",
                 request.request_id,

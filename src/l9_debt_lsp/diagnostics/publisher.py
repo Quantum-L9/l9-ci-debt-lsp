@@ -58,8 +58,10 @@ class DiagnosticPublisher:
             state = self._workspaces.get_workspace_nowait(publication.workspace_id)
             reason = self._stale_reason(state, publication)
             if reason is not None:
-                # A stale publication is dropped on purpose, never silently.
-                LOGGER.info(
+                # A stale publication is dropped on purpose, never silently:
+                # WARNING reaches stderr even though the server configures no
+                # logging (stdout carries the LSP stream).
+                LOGGER.warning(
                     "dropped stale diagnostic publication %s for %s "
                     "(document %s version %s, generation %s): %s",
                     publication.publication_id,
