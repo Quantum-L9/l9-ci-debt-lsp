@@ -37,6 +37,11 @@ from .errors import (
 )
 from .latency import SDK_EVALUATION_TIMEOUT_MS
 from .models import PackContext, SDKAnalysisResult
+from .pack_references import (
+    PackagedRules,
+    SemgrepReference,
+    packaged_rule_identities,
+)
 from .sdk_projection import project_findings
 
 EVALUATION_MODULE = "l9_ci.evaluation"
@@ -151,6 +156,7 @@ class SourceEvaluatorSession:
         *,
         ruleset: str | None = None,
         timeout_seconds: int = int(SDK_EVALUATION_TIMEOUT_MS / 1000) - 1,
+        import_module: ImportModule = importlib.import_module,
     ) -> None:
         if not probe.available or probe.module is None:
             raise SDKAdapterError(f"source evaluator unavailable: {probe.reason}")
@@ -161,6 +167,61 @@ class SourceEvaluatorSession:
         self._documents: dict[tuple[str, str], _Overlay] = {}
         self._max_workers = MAX_SDK_WORKERS
         self._worker_slots: asyncio.Semaphore | None = None
+        self._import_module = import_module
+        self._packaged: PackagedRules | None = None
+
+    def _packaged_rules(self) -> PackagedRules:
+        """The evaluated profile's packaged rule identities, read once."""
+        if self._packaged is None:
+            self._packaged = packaged_rule_identities(
+                self._ruleset, self._import_module
+            )
+        return self._packaged
+
+    def _reference_limitation(
+        self, pack: PackContext, reference: SemgrepReference
+    ) -> str | None:
+        """Why a reference is not executed by this session, or ``None``.
+
+        It executes only when it names the evaluated profile and that profile
+        packages ``provider_rule_id`` under ``canonical_rule_id``; otherwise no
+        finding could ever be matched to it, and an evaluation without one
+        would be indistinguishable from clean.
+        """
+        reason: str | None = None
+        if reference.ruleset != self._ruleset:
+            reason = (
+                f"references SDK profile {reference.ruleset}, but this session "
+                f"evaluates {self._ruleset}"
+            )
+        else:
+            packaged = self._packaged_rules()
+            if packaged.identities is None:
+                reason = (
+                    f"the packaged rules of SDK profile {self._ruleset} could "
+                    f"not be read ({packaged.reason})"
+                )
+            elif reference.provider_rule_id not in packaged.identities:
+                reason = (
+                    f"SDK profile {self._ruleset} does not package rule "
+                    f"{reference.provider_rule_id}"
+                )
+            elif packaged.identities[reference.provider_rule_id] != (
+                reference.canonical_rule_id
+            ):
+                reason = (
+                    f"SDK profile {self._ruleset} packages rule "
+                    f"{reference.provider_rule_id} as "
+                    f"{packaged.identities[reference.provider_rule_id]}, not "
+                    f"{reference.canonical_rule_id}"
+                )
+        if reason is None:
+            return None
+        return (
+            f"Defense rule {reference.canonical_rule_id} ({reference.candidate_id}) "
+            f"in pack {pack.pack_id} {pack.pack_version} {reason}; it was not "
+            "evaluated."
+        )
 
     async def open_workspace(self, *, workspace_id: str, pack: PackContext) -> None:
         self._packs[workspace_id] = pack
@@ -371,14 +432,9 @@ class SourceEvaluatorSession:
         )
         limitations = [d14, *pack.reference_limitations]
         for reference in pack.semgrep_references:
-            if reference.ruleset != self._ruleset:
-                limitations.append(
-                    f"Defense rule {reference.canonical_rule_id} "
-                    f"({reference.candidate_id}) in pack {pack.pack_id} "
-                    f"{pack.pack_version} references SDK profile "
-                    f"{reference.ruleset}, but this session evaluates "
-                    f"{self._ruleset}; it was not evaluated."
-                )
+            limitation = self._reference_limitation(pack, reference)
+            if limitation is not None:
+                limitations.append(limitation)
         if not _PACK_RULESET_ID.fullmatch(pack.pack_id):
             return tuple(limitations)
         # The id fits the SDK PackRuleset form, but no consumer rule kind is a
