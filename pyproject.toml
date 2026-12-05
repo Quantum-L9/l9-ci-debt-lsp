@@ -12,11 +12,12 @@ authors = [
   { name = "Quantum-L9" }
 ]
 dependencies = [
-  # Public SDK source evaluator (l9_ci.evaluation, ADR 0026), pinned to the
-  # merged SDK-EVAL-IMPL commit (l9-ci 2.1.0). The SDK requires Python >= 3.12;
-  # on an older interpreter it is not installed and the LSP keeps its
-  # fail-closed UnavailableAnalysisSession.
-  "l9-ci @ git+https://github.com/Quantum-L9/l9-ci-sdk@a187568607733655a24cd153ad42fb6159cee9ff ; python_version >= '3.12'",
+  # Public SDK source evaluator (l9_ci.evaluation, ADR 0026), pinned to SDK
+  # main e6db9e72 (l9-ci 2.1.0): SDK-EVAL-IMPL (#161) plus #160, which stops
+  # reporting a declared target Semgrep did not scan as COMPLETE coverage.
+  # The SDK requires Python >= 3.12; on an older interpreter it is not
+  # installed and the LSP keeps its fail-closed UnavailableAnalysisSession.
+  "l9-ci @ git+https://github.com/Quantum-L9/l9-ci-sdk@e6db9e7281e370b50ad0b26fb329b2b4a1b18031 ; python_version >= '3.12'",
   "jsonschema>=4.23,<5",
   "pyyaml>=6.0,<7",
   "pygls>=1.3,<2",
