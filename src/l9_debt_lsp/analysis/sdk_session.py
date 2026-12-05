@@ -386,9 +386,11 @@ class SourceEvaluatorSession:
     def _pack_limitations(self, pack: PackContext) -> tuple[str, ...]:
         """Why the active pack is not passed to the SDK; never a failure.
 
-        Under operator decision D14 (pending) no pack is executed, so every
-        evaluation names D14 whatever the pack_id form. The profile findings
-        are returned either way (ADR 0026 decision 2a).
+        Under operator decision D14 (pending) no pack is passed to the SDK, so
+        an evaluation names D14 whatever the pack_id form, unless every rule
+        of the pack is a ``semgrep_reference`` (below), which D14 does not
+        stop. The profile findings are returned either way (ADR 0026 decision
+        2a).
 
         A ``semgrep_reference`` rule needs no PackRuleset: it names a rule the
         SDK already packages and the profile that runs it, so it executes in
@@ -397,11 +399,7 @@ class SourceEvaluatorSession:
         is not executed here and is named, never treated as clean; so is any
         reference the pack loader could not use.
         """
-        d14 = (
-            f"Active pack {pack.pack_id} not executable: pack identity "
-            "incompatible, D14; only the packaged SDK profile was evaluated."
-        )
-        limitations = [d14, *pack.reference_limitations]
+        limitations = list(pack.reference_limitations)
         for reference in pack.semgrep_references:
             if reference.ruleset != self._ruleset:
                 limitations.append(
@@ -411,6 +409,18 @@ class SourceEvaluatorSession:
                     f"{reference.ruleset}, but this session evaluates "
                     f"{self._ruleset}; it was not evaluated."
                 )
+        reference_rules = bool(pack.semgrep_references or pack.reference_limitations)
+        if reference_rules and not pack.other_rule_kinds:
+            # A pack made only of semgrep_reference rules needs no PackRuleset,
+            # so D14 (pack identity) does not stop any of it: each reference
+            # is evaluated by the profile or named above, or by
+            # _unconfirmed_references, as not evaluated.
+            return tuple(limitations)
+        d14 = (
+            f"Active pack {pack.pack_id} not executable: pack identity "
+            "incompatible, D14; only the packaged SDK profile was evaluated."
+        )
+        limitations.insert(0, d14)
         if not _PACK_RULESET_ID.fullmatch(pack.pack_id):
             return tuple(limitations)
         # The id fits the SDK PackRuleset form, but no consumer rule kind is a

@@ -442,6 +442,52 @@ async def test_an_unconfirmed_reference_on_a_clean_document_is_a_limitation() ->
     )
 
 
+def test_an_executed_reference_carries_no_d14_text(tmp_path: Path) -> None:
+    """D14 (pack identity) does not stop a semgrep_reference-only pack.
+
+    The finding the reference produced, and every other diagnostic of that
+    publication, must not say the pack was not executable.
+    """
+    install_and_activate(tmp_path / "state", tmp_path)
+    client = LanguageClient(tmp_path)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    client.initialize(workspace)
+    try:
+        uri = (workspace / "app.py").as_uri()
+        client.open(uri, KNOWN_BAD)
+        diagnostics = client.first_publication(uri)
+    finally:
+        client.close()
+    assert CANONICAL_RULE_ID in codes(diagnostics)
+    text = json.dumps(diagnostics)
+    assert "D14" not in text
+    assert "not executable" not in text
+
+
+async def test_a_pack_with_other_rule_kinds_still_names_d14() -> None:
+    reference = SemgrepReference(
+        CANONICAL_RULE_ID, CANDIDATE_ID, PROVIDER_RULE_ID, "l9-baseline"
+    )
+    pack = PackContext(
+        **{
+            **PACK.__dict__,
+            "semgrep_references": (reference,),
+            "other_rule_kinds": ("ast_grep",),
+        }
+    )
+    limitations = await _limitations(pack)
+    assert any("pack identity incompatible, D14" in item for item in limitations)
+
+
+async def test_a_references_only_pack_names_no_d14() -> None:
+    reference = SemgrepReference(
+        CANONICAL_RULE_ID, CANDIDATE_ID, PROVIDER_RULE_ID, "l9-baseline"
+    )
+    limitations = await _limitations(_context_with((reference,)))
+    assert not any("D14" in item for item in limitations)
+
+
 # --- Auditor findings (CI-CONSTELLATION v4, lane LSP-SEMGREP-REF, PR #101; auditor-2)
 # The builder never edits this block.
 

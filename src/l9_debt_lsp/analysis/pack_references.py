@@ -43,6 +43,8 @@ class SemgrepReference:
 class PackReferences:
     references: tuple[SemgrepReference, ...] = ()
     limitations: tuple[str, ...] = ()
+    # Kinds of the pack's other rules, which nothing in the LSP executes.
+    other_rule_kinds: tuple[str, ...] = ()
 
 
 def _text(value: Any) -> str:
@@ -123,8 +125,12 @@ def load_semgrep_references(pack_root: Path, pack_id: str) -> PackReferences:
         )
     references: list[SemgrepReference] = []
     limitations: list[str] = []
+    other_kinds: set[str] = set()
     for rule in rules:
         if not isinstance(rule, dict) or rule.get("kind") != SEMGREP_REFERENCE_KIND:
+            other_kinds.add(
+                str(rule.get("kind")) if isinstance(rule, dict) else "<malformed>"
+            )
             continue
         reference, reason = _reference(pack_root, rule)
         if reference is None:
@@ -134,4 +140,5 @@ def load_semgrep_references(pack_root: Path, pack_id: str) -> PackReferences:
     return PackReferences(
         references=tuple(sorted(references, key=lambda item: item.candidate_id)),
         limitations=tuple(limitations),
+        other_rule_kinds=tuple(sorted(other_kinds)),
     )

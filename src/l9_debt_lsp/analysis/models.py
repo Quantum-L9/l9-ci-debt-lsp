@@ -18,6 +18,8 @@ class PackContext:
     # reference in it cannot be executed (analysis/pack_references.py).
     semgrep_references: tuple[SemgrepReference, ...] = ()
     reference_limitations: tuple[str, ...] = ()
+    # Kinds of the pack's rules that are not semgrep_reference (never executed).
+    other_rule_kinds: tuple[str, ...] = ()
 
 
 @dataclass

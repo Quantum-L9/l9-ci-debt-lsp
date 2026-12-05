@@ -42,6 +42,7 @@ def load_active_pack_context(
         sdk_contract_version=pointer.sdk_contract_version,
         semgrep_references=references.references,
         reference_limitations=references.limitations,
+        other_rule_kinds=references.other_rule_kinds,
     )
 
 
