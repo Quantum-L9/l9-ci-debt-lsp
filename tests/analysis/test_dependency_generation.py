@@ -127,3 +127,71 @@ async def test_a_dropped_stale_publication_is_logged(
         and "document version advanced to 2" in record.getMessage()
         for record in caplog.records
     )
+
+
+# --- Auditor findings (CI-CONSTELLATION v4, lane LSP-PUBLISH-FIX, PR #98; auditor-2)
+# The builder never edits this block.
+
+
+def test_auditor_a_stale_drop_is_visible_under_the_servers_default_logging() -> None:
+    """Contract (3): a dropped stale publication is logged, not silent.
+
+    The server configures no logging (no basicConfig or handler anywhere in
+    src/), so Python's default applies: only WARNING and above reach stderr via
+    logging.lastResort. A drop logged at INFO is therefore discarded in the
+    shipped server -- still silent to the operator. ``caplog.at_level(INFO)``
+    in the test above enables capture the running server never has. Run the
+    drop in a fresh interpreter with default logging and require it on stderr.
+    """
+    import subprocess
+    import sys
+    import textwrap
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    script = textwrap.dedent(
+        """
+        import asyncio
+        from l9_debt_lsp.analysis.null_sdk import UnavailableAnalysisSession
+        from l9_debt_lsp.analysis.workspace import WorkspaceManager
+        from l9_debt_lsp.diagnostics.models import DiagnosticPublication
+        from l9_debt_lsp.diagnostics.publisher import DiagnosticPublisher
+        from tests.analysis.test_sdk_session import PACK
+
+        async def main():
+            manager = WorkspaceManager(UnavailableAnalysisSession())
+            state = await manager.open_workspace(
+                workspace_uri="file:///repo", pack=PACK)
+            doc = await manager.open_document(
+                workspace_id=state.workspace_id, uri="file:///repo/source.py",
+                language_id="python", version=1, text="source")
+            async def callback(uri, diagnostics):
+                raise AssertionError("a stale publication was sent")
+            publisher = DiagnosticPublisher(workspaces=manager, callback=callback)
+            stale = DiagnosticPublication(
+                publication_id="publication_1", workspace_id=state.workspace_id,
+                workspace_generation=manager.get_workspace_nowait(state.workspace_id).generation,
+                document_id=doc.document_id, document_uri="file:///repo/source.py",
+                document_version=1, rule_pack_id=PACK.pack_id,
+                rule_pack_version=PACK.pack_version, analysis_request_id="request_1",
+                analysis_status="complete", diagnostics=(), limitations=())
+            await manager.update_document(workspace_id=state.workspace_id,
+                document_id=doc.document_id, version=2, text="newer")
+            assert await publisher.publish(stale) is False
+
+        asyncio.run(main())
+        """
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(root),
+        env={"PATH": "", "PYTHONPATH": f"{root / 'src'}:{root}"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "dropped stale diagnostic publication publication_1" in completed.stderr, (
+        "the stale drop produced no output under the server's default logging"
+    )
