@@ -2,8 +2,50 @@ from __future__ import annotations
 
 from typing import Any
 
+from l9_debt_lsp.analysis.sdk_session import EvaluatorProbe, probe_source_evaluator
 
-def phase_capabilities() -> dict[str, Any]:
+SDK_FINDING_INACTIVE = {
+    "contract": "l9.sdk-finding/v1",
+    "producer": None,
+    "status": "planned",
+    "note": (
+        "Direct SDK finding consumption is inactive: the public SDK source "
+        "evaluator (l9_ci.evaluation, l9.source-evaluation v1) is not installed "
+        "or not compatible. The SDK's tokens are l9.finding-bundle/v1, "
+        "l9.observation, l9.gate-result/v1 and l9.agent-review-projection/v1; "
+        "the LSP projects l9.finding-bundle/v1 findings into l9.sdk-finding/v1 "
+        "only through that evaluator."
+    ),
+}
+SDK_FINDING_ACTIVE = {
+    "contract": "l9.sdk-finding/v1",
+    "producer": "Quantum-L9/l9-ci-sdk",
+    "note": (
+        "l9_ci.evaluation.evaluate_source (l9.source-evaluation v1) evaluates "
+        "the exact document version; the LSP projects its l9.finding-bundle/v1 "
+        "findings into l9.sdk-finding/v1."
+    ),
+}
+SDK_INACTIVE_LIMITATIONS = (
+    "A concrete public SDK AnalysisSession binding must be configured.",
+    (
+        "Direct SDK finding consumption (l9.sdk-finding/v1) is inactive: the "
+        "public SDK source evaluator is not available. The active editor input "
+        "is intelligence defense packs (l9.debt-defense/v1)."
+    ),
+)
+SDK_ACTIVE_LIMITATIONS = (
+    (
+        "SDK source evaluation runs the packaged Semgrep profile only; defense "
+        "pack rule kinds are not Semgrep rules and are not evaluated by the SDK."
+    ),
+    "One file is evaluated alone; cross-file dependencies are not analysed.",
+)
+
+
+def phase_capabilities(probe: EvaluatorProbe | None = None) -> dict[str, Any]:
+    probe = probe if probe is not None else probe_source_evaluator()
+    sdk_active = probe.available
     return {
         "schema_version": "l9.lsp-server-capabilities/v1",
         "phase": "LSP-P5",
@@ -82,33 +124,13 @@ def phase_capabilities() -> dict[str, Any]:
                     "contract": "l9.debt-defense/v1",
                     "producer": "Quantum-L9/l9-ci-debt-intelligence",
                     "note": "Defense-pack consumption is the editor path in v0.1.",
-                }
+                },
+                *([dict(SDK_FINDING_ACTIVE)] if sdk_active else []),
             ],
-            "inactive": [
-                {
-                    "contract": "l9.sdk-finding/v1",
-                    "producer": None,
-                    "status": "planned",
-                    "note": (
-                        "Direct SDK finding consumption is inactive. No producer "
-                        "emits l9.sdk-finding/v1; the SDK's tokens are "
-                        "l9.finding-bundle/v1, l9.observation, l9.gate-result/v1, "
-                        "and l9.agent-review-projection/v1. The shapes also "
-                        "differ beyond renaming, and the severity vocabularies "
-                        "share only 'critical' and 'unknown', so activating this "
-                        "requires an explicit projection contract rather than a "
-                        "field mapping."
-                    ),
-                }
-            ],
+            "inactive": [] if sdk_active else [dict(SDK_FINDING_INACTIVE)],
         },
         "limitations": [
-            "A concrete public SDK AnalysisSession binding must be configured.",
-            (
-                "Direct SDK finding consumption (l9.sdk-finding/v1) is inactive "
-                "in v0.1: no producer emits the contract. The active editor "
-                "input is intelligence defense packs (l9.debt-defense/v1)."
-            ),
+            *(SDK_ACTIVE_LIMITATIONS if sdk_active else SDK_INACTIVE_LIMITATIONS),
             (
                 "Telemetry delivery requires explicit policy and an allowlisted "
                 "HTTPS endpoint."
