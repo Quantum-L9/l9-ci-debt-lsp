@@ -35,6 +35,7 @@ from .errors import (
     StaleAnalysisResultError,
     WorkspaceNotFoundError,
 )
+from .latency import SDK_EVALUATION_TIMEOUT_MS
 from .models import PackContext, SDKAnalysisResult
 from .sdk_projection import project_findings
 
@@ -145,7 +146,7 @@ class SourceEvaluatorSession:
         probe: EvaluatorProbe,
         *,
         ruleset: str | None = None,
-        timeout_seconds: int = 30,
+        timeout_seconds: int = int(SDK_EVALUATION_TIMEOUT_MS / 1000) - 1,
     ) -> None:
         if not probe.available or probe.module is None:
             raise SDKAdapterError(f"source evaluator unavailable: {probe.reason}")

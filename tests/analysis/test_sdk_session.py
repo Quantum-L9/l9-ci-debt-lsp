@@ -413,3 +413,44 @@ def test_compatible_sdk_flips_the_capability_active() -> None:
     status = phase_capabilities(probe)["input_status"]
     assert "l9.sdk-finding/v1" in {entry["contract"] for entry in status["active"]}
     assert status["inactive"] == []
+
+
+def test_sdk_binding_gets_its_own_budget() -> None:
+    """15 s for the SDK evaluator; the fail-closed path keeps 5 s."""
+    from l9_debt_lsp.analysis.latency import (
+        EVALUATION_TIMEOUT_MS,
+        SDK_EVALUATION_TIMEOUT_MS,
+    )
+
+    assert SDK_EVALUATION_TIMEOUT_MS == 15000.0
+    assert EVALUATION_TIMEOUT_MS == 5000.0
+    bound = build_default_runtime(FakeSDK().probe())
+    assert bound.timeout_ms == SDK_EVALUATION_TIMEOUT_MS
+    assert bound.scheduler._timeout_seconds == 15.0
+    unavailable = build_default_runtime(EvaluatorProbe(False, "not installed"))
+    assert unavailable.timeout_ms == EVALUATION_TIMEOUT_MS
+    assert unavailable.scheduler._timeout_seconds == 5.0
+
+
+async def test_sdk_is_asked_to_finish_inside_the_budget() -> None:
+    seen: dict[str, Any] = {}
+    module = FakeSDK().module()
+    inner = module.evaluate_source
+
+    def recording(path: str, content: str, ruleset: str, **kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return inner(path, content, ruleset, **kwargs)
+
+    module.evaluate_source = recording  # type: ignore[attr-defined]
+    session = SourceEvaluatorSession(probe_source_evaluator(lambda name: module))
+    await session.open_workspace(workspace_id=WORKSPACE, pack=PACK)
+    await session.open_document(
+        workspace_id=WORKSPACE,
+        document_id=DOCUMENT,
+        uri=URI,
+        language_id="python",
+        version=1,
+        text=TEXT,
+    )
+    await evaluate(session)
+    assert seen["timeout_seconds"] < 15

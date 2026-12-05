@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from l9_debt_lsp.analysis.latency import SDK_EVALUATION_TIMEOUT_MS
 from l9_debt_lsp.analysis.models import PackContext
 from l9_debt_lsp.analysis.null_sdk import (
     UnavailableAnalysisSession,
@@ -46,5 +47,8 @@ def build_default_runtime(
     """Bind the SDK source evaluator when the probe passes, else fail closed."""
     probe = probe if probe is not None else probe_source_evaluator()
     if probe.available:
-        return IncrementalAnalysisRuntime(SourceEvaluatorSession(probe))
+        return IncrementalAnalysisRuntime(
+            SourceEvaluatorSession(probe),
+            timeout_ms=SDK_EVALUATION_TIMEOUT_MS,
+        )
     return IncrementalAnalysisRuntime(UnavailableAnalysisSession())

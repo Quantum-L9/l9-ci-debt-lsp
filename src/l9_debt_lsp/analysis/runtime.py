@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .latency import EVALUATION_TIMEOUT_MS
 from .models import PackContext
 from .scheduler import AnalysisScheduler
 from .sdk_protocol import AnalysisSession
@@ -9,12 +10,19 @@ from .workspace import WorkspaceManager
 
 
 class IncrementalAnalysisRuntime:
-    def __init__(self, sdk: AnalysisSession) -> None:
+    def __init__(
+        self,
+        sdk: AnalysisSession,
+        *,
+        timeout_ms: float = EVALUATION_TIMEOUT_MS,
+    ) -> None:
         self.sdk = sdk
+        self.timeout_ms = timeout_ms
         self.workspaces = WorkspaceManager(sdk)
         self.scheduler = AnalysisScheduler(
             sdk=sdk,
             workspaces=self.workspaces,
+            timeout_ms=timeout_ms,
         )
 
     async def open_workspace(
