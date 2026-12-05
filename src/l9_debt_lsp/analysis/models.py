@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .pack_references import SemgrepReference
+
 
 @dataclass(frozen=True)
 class PackContext:
@@ -12,6 +14,10 @@ class PackContext:
     compiler_version: str
     taxonomy_version: str
     sdk_contract_version: str
+    # The pack's executable ``semgrep_reference`` rules, and why any other
+    # reference in it cannot be executed (analysis/pack_references.py).
+    semgrep_references: tuple[SemgrepReference, ...] = ()
+    reference_limitations: tuple[str, ...] = ()
 
 
 @dataclass

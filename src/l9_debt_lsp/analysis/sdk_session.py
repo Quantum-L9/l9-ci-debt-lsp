@@ -351,22 +351,38 @@ class SourceEvaluatorSession:
             # failure is not raised; it arrives as complete=False (ADR 0026).
             return None
 
-    @staticmethod
-    def _pack_limitations(pack: PackContext) -> tuple[str, ...]:
+    def _pack_limitations(self, pack: PackContext) -> tuple[str, ...]:
         """Why the active pack is not passed to the SDK; never a failure.
 
         Under operator decision D14 (pending) no pack is executed, so every
         evaluation names D14 whatever the pack_id form. The profile findings
         are returned either way (ADR 0026 decision 2a).
+
+        A ``semgrep_reference`` rule needs no PackRuleset: it names a rule the
+        SDK already packages and the profile that runs it, so it executes in
+        the profile evaluation and its findings are matched by canonical rule
+        id. A reference to a profile other than the one this session evaluates
+        is not executed here and is named, never treated as clean; so is any
+        reference the pack loader could not use.
         """
         d14 = (
             f"Active pack {pack.pack_id} not executable: pack identity "
             "incompatible, D14; only the packaged SDK profile was evaluated."
         )
+        limitations = [d14, *pack.reference_limitations]
+        for reference in pack.semgrep_references:
+            if reference.ruleset != self._ruleset:
+                limitations.append(
+                    f"Defense rule {reference.canonical_rule_id} "
+                    f"({reference.candidate_id}) in pack {pack.pack_id} "
+                    f"{pack.pack_version} references SDK profile "
+                    f"{reference.ruleset}, but this session evaluates "
+                    f"{self._ruleset}; it was not evaluated."
+                )
         if not _PACK_RULESET_ID.fullmatch(pack.pack_id):
-            return (d14,)
-        # The id fits the SDK PackRuleset form, but the LSP's defense-pack
-        # consumer contract admits rule kinds ast_grep,
-        # sdk_architecture_contract and generated_invariant, none of which is
-        # a Semgrep rule, so no installed pack can supply a PackRuleset.
-        return (d14, f"Active pack {pack.pack_id} has no Semgrep-kind rules.")
+            return tuple(limitations)
+        # The id fits the SDK PackRuleset form, but no consumer rule kind is a
+        # Semgrep rule body (a semgrep_reference names a packaged rule and
+        # carries no body), so no installed pack can supply a PackRuleset.
+        limitations.append(f"Active pack {pack.pack_id} has no Semgrep-kind rules.")
+        return tuple(limitations)
