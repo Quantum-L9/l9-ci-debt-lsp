@@ -412,3 +412,38 @@ def test_unknown_rule_kinds_are_still_refused(tmp_path: Path) -> None:
     )
     assert result.status == "incompatible"
     assert result.checks["runtime_rule_kinds_supported"] is False
+
+
+# --- Auditor findings (CI-CONSTELLATION v4, lane LSP-SEMGREP-REF, PR #101; auditor-2)
+# The builder never edits this block.
+
+
+@pytest.mark.parametrize(
+    ("canonical_rule_id", "provider_rule_id"),
+    [
+        # A rule the referenced SDK profile does not package at all.
+        ("L9-PYTHON-NOT-PACKAGED", "l9.baseline.python.not-packaged"),
+        # A packaged rule whose SDK canonical id is not the one referenced, so
+        # no finding can ever be matched to this reference by canonical id.
+        ("L9-SOMETHING-ELSE", PROVIDER_RULE_ID),
+    ],
+)
+async def test_auditor_a_reference_the_profile_cannot_match_is_a_limitation(
+    canonical_rule_id: str, provider_rule_id: str
+) -> None:
+    """Contract 3: a reference that cannot be executed gives a limitation.
+
+    The session treats every reference to the evaluated profile as executed,
+    without checking that the profile packages ``provider_rule_id`` under
+    ``canonical_rule_id``. Such a reference can never produce a finding, so a
+    document without one is reported complete with no limitation, which is
+    indistinguishable from clean. The SDK's packaged rule metadata
+    (``l9_ci.rulesets``) is enough to tell; no scanner is needed.
+    """
+    reference = SemgrepReference(
+        canonical_rule_id, CANDIDATE_ID, provider_rule_id, "l9-baseline"
+    )
+    limitations = await _limitations(_context_with((reference,)))
+    assert any(
+        CANDIDATE_ID in item and "it was not evaluated" in item for item in limitations
+    ), f"reference {canonical_rule_id}/{provider_rule_id} reads as clean: {limitations}"
