@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections import defaultdict
 from dataclasses import dataclass
@@ -23,6 +24,8 @@ from .models import (
 )
 from .sdk_protocol import AnalysisSession
 from .workspace import WorkspaceManager
+
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass
@@ -188,16 +191,26 @@ class AnalysisScheduler:
                         )
                         cancellation.raise_if_cancelled()
                         self._validate_freshness(request)
+                        # Freshness is re-checked inside the update, under the
+                        # workspace lock; the result then carries the
+                        # generation it was recorded at, so recording this
+                        # document's own dependencies never makes the result
+                        # stale, while any later workspace change still does.
                         await self._workspaces.update_dependencies(
                             workspace_id=request.workspace_id,
                             document_id=request.document_id,
                             dependencies=sdk_result.dependencies,
+                            expected_generation=request.workspace_generation,
                         )
+                        generation = self._workspaces.get_workspace_nowait(
+                            request.workspace_id
+                        ).generation
                         latency_ms = (time.monotonic() - started) * 1000.0
                         return self._result_from_sdk(
                             request=request,
                             sdk_result=sdk_result,
                             latency_ms=latency_ms,
+                            workspace_generation=generation,
                         )
         except TimeoutError as error:
             cancellation.cancel("timeout")
@@ -226,6 +239,15 @@ class AnalysisScheduler:
             )
         except StaleAnalysisResultError as error:
             latency_ms = (time.monotonic() - started) * 1000.0
+            # A stale result is never published; say so rather than drop it.
+            LOGGER.info(
+                "analysis %s for document %s version %s is stale and will not "
+                "be published: %s",
+                request.request_id,
+                request.document_id,
+                request.document_version,
+                error,
+            )
             return AnalysisResult(
                 request_id=request.request_id,
                 workspace_id=request.workspace_id,
@@ -283,6 +305,7 @@ class AnalysisScheduler:
         request: AnalysisRequest,
         sdk_result: SDKAnalysisResult,
         latency_ms: float,
+        workspace_generation: int,
     ) -> AnalysisResult:
         limitations = tuple(sorted(set(sdk_result.limitations)))
         status = "complete" if sdk_result.complete else "incomplete"
@@ -300,7 +323,7 @@ class AnalysisScheduler:
         return AnalysisResult(
             request_id=request.request_id,
             workspace_id=request.workspace_id,
-            workspace_generation=(request.workspace_generation),
+            workspace_generation=workspace_generation,
             document_id=request.document_id,
             document_version=request.document_version,
             active_pack_id=request.active_pack_id,
