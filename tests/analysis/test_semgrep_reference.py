@@ -521,3 +521,47 @@ async def test_auditor_a_reference_the_profile_cannot_match_is_a_limitation(
     assert any(
         CANDIDATE_ID in item and "it was not evaluated" in item for item in limitations
     ), f"reference {canonical_rule_id}/{provider_rule_id} reads as clean: {limitations}"
+
+
+@pytest.mark.parametrize("other_rule_kinds", [(), ("ast_grep",)])
+async def test_auditor_an_executed_reference_carries_no_d14_not_executable_text(
+    other_rule_kinds: tuple[str, ...],
+) -> None:
+    """A false limitation is a reporting defect (CTO contract item, builder-adv E2E).
+
+    When the active pack's ``semgrep_reference`` rule executed through the
+    profile, confirmed by its own finding (canonical and provider rule id),
+    no limitation may say the active pack is "not executable: pack identity
+    incompatible, D14". That text belongs only to references or packs that
+    were not evaluated. A mixed pack (a reference beside rules of another
+    kind) is covered too: its reference did execute, so the pack-wide "not
+    executable" claim is false; the unexecuted rules are what to name.
+    """
+    reference = SemgrepReference(
+        CANONICAL_RULE_ID, CANDIDATE_ID, PROVIDER_RULE_ID, "l9-baseline"
+    )
+    session = await opened(FakeSDK())
+    result = await session.evaluate_document(
+        workspace_id=WORKSPACE,
+        document_id=DOCUMENT,
+        version=1,
+        pack=PackContext(
+            **{
+                **_context_with((reference,)).__dict__,
+                "other_rule_kinds": other_rule_kinds,
+            }
+        ),
+        cancellation=CancellationToken(),
+    )
+    assert (CANONICAL_RULE_ID, PROVIDER_RULE_ID) in {
+        (item.get("canonical_rule_id"), item.get("provider_rule_id"))
+        for item in result.findings
+    }, "precondition: the reference executed and produced its finding"
+    false_limitations = [
+        item
+        for item in result.limitations
+        if "not executable: pack identity incompatible, D14" in item
+    ]
+    assert false_limitations == [], (
+        f"the executed reference is reported as not executable: {false_limitations}"
+    )
