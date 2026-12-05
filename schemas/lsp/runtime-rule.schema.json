@@ -32,6 +32,7 @@
       "enum": [
         "ast_grep",
         "sdk_architecture_contract",
+        "semgrep_reference",
         "generated_invariant"
       ]
     },
