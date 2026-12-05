@@ -465,7 +465,7 @@ def test_an_executed_reference_carries_no_d14_text(tmp_path: Path) -> None:
     assert "not executable" not in text
 
 
-async def test_a_pack_with_other_rule_kinds_still_names_d14() -> None:
+async def test_a_mixed_pack_names_its_unexecuted_rule_kinds_under_d14() -> None:
     reference = SemgrepReference(
         CANONICAL_RULE_ID, CANDIDATE_ID, PROVIDER_RULE_ID, "l9-baseline"
     )
@@ -477,7 +477,7 @@ async def test_a_pack_with_other_rule_kinds_still_names_d14() -> None:
         }
     )
     limitations = await _limitations(pack)
-    assert any("pack identity incompatible, D14" in item for item in limitations)
+    assert any("ast_grep rules were not evaluated (D14" in item for item in limitations)
 
 
 async def test_a_references_only_pack_names_no_d14() -> None:

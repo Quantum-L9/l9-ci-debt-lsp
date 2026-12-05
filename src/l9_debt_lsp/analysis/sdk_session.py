@@ -410,11 +410,21 @@ class SourceEvaluatorSession:
                     f"{self._ruleset}; it was not evaluated."
                 )
         reference_rules = bool(pack.semgrep_references or pack.reference_limitations)
-        if reference_rules and not pack.other_rule_kinds:
-            # A pack made only of semgrep_reference rules needs no PackRuleset,
-            # so D14 (pack identity) does not stop any of it: each reference
-            # is evaluated by the profile or named above, or by
-            # _unconfirmed_references, as not evaluated.
+        if reference_rules:
+            # A semgrep_reference needs no PackRuleset, so D14 (pack identity)
+            # does not stop it: each reference is evaluated by the profile or
+            # named above, or by _unconfirmed_references, as not evaluated.
+            # Only the pack's other rules are stopped, and they are what is
+            # named; the pack as a whole is not "not executable".
+            if pack.other_rule_kinds:
+                limitations.insert(
+                    0,
+                    f"Active pack {pack.pack_id}: its "
+                    f"{', '.join(pack.other_rule_kinds)} rules were not "
+                    "evaluated (D14, pack identity not accepted by the SDK); "
+                    "only its semgrep_reference rules ran, through the "
+                    "packaged SDK profile.",
+                )
             return tuple(limitations)
         d14 = (
             f"Active pack {pack.pack_id} not executable: pack identity "
