@@ -515,3 +515,32 @@ async def test_abandoned_sdk_workers_stay_bounded() -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
         await runtime.shutdown()
     assert peak <= MAX_SDK_WORKERS
+
+
+# --- Auditor findings (CI-CONSTELLATION v4, lane LSP-SDK-BIND, PR #96; auditor-2)
+# The builder never edits this block. Audit at 8ea25867 / 757dfaf7: the CTO
+# scope and the PR body require the operator-decision D14 limitation on every
+# evaluation ("every evaluation carries the limitation 'pack not executable:
+# pack identity incompatible, D14'"). The adapter names D14 only when the
+# pack_id fails the SDK PackRuleset pattern; a slug-form pack (l9-defense,
+# l9-debt) gets "no Semgrep-kind rules" with no D14 entry, although pack
+# identity is undecided (D14 pending) for every pack. Measured with the real
+# pinned SDK (a187568) and Semgrep 1.186.0: pack l9-debt evaluated
+# complete=True with no D14 limitation.
+
+
+async def test_audit_d14_limitation_is_on_every_evaluation() -> None:
+    for pack_id in (PACK.pack_id, "l9-defense", "l9-debt"):
+        pack = PackContext(**{**PACK.__dict__, "pack_id": pack_id})
+        session = await opened(FakeSDK())
+        result = await session.evaluate_document(
+            workspace_id=WORKSPACE,
+            document_id=DOCUMENT,
+            version=1,
+            pack=pack,
+            cancellation=CancellationToken(),
+        )
+        assert any("D14" in item for item in result.limitations), (
+            pack_id,
+            result.limitations,
+        )
