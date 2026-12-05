@@ -47,6 +47,10 @@ SUPPORTED_MAJOR = 1
 # another packaged profile through L9_SDK_RULESET.
 DEFAULT_RULESET = "l9-baseline"
 RULESET_ENV = "L9_SDK_RULESET"
+# SDK evaluations (one Semgrep process each) that may run at once, counted
+# until each worker thread finishes, not until its request returns: a worker
+# cannot be interrupted, so a cancelled request keeps holding its slot.
+MAX_SDK_WORKERS = 2
 
 # Document path suffix by LSP language id, for documents (such as ``untitled:``)
 # whose URI carries no usable file name. The SDK derives the language from it.
@@ -155,6 +159,8 @@ class SourceEvaluatorSession:
         self._timeout_seconds = timeout_seconds
         self._packs: dict[str, PackContext] = {}
         self._documents: dict[tuple[str, str], _Overlay] = {}
+        self._max_workers = MAX_SDK_WORKERS
+        self._worker_slots: asyncio.Semaphore | None = None
 
     async def open_workspace(self, *, workspace_id: str, pack: PackContext) -> None:
         self._packs[workspace_id] = pack
@@ -224,7 +230,7 @@ class SourceEvaluatorSession:
         expected_sha = content_sha256(text)
         pack_limitations = self._pack_limitations(pack)
 
-        work = asyncio.ensure_future(asyncio.to_thread(self._evaluate, path, text))
+        work = await self._start_worker(path, text, cancellation)
         cancelled = asyncio.ensure_future(cancellation.wait())
         try:
             done, _ = await asyncio.wait(
@@ -233,7 +239,8 @@ class SourceEvaluatorSession:
         finally:
             cancelled.cancel()
         if work not in done:
-            # The worker thread cannot be interrupted; its result is discarded.
+            # The worker thread cannot be interrupted; its result is discarded,
+            # but its slot stays taken until the thread finishes.
             raise AnalysisCancelledError(cancellation.reason or "cancelled")
         evaluation = work.result()
         cancellation.raise_if_cancelled()
@@ -276,6 +283,45 @@ class SourceEvaluatorSession:
             complete=complete,
             dependencies=(),
         )
+
+    async def _start_worker(
+        self,
+        path: str,
+        text: str,
+        cancellation: CancellationToken,
+    ) -> asyncio.Future[Any]:
+        """Take a worker slot (or stop on cancellation), then start the SDK call.
+
+        The slot is released by the worker's completion, never by the request,
+        so abandoned evaluations stay counted against MAX_SDK_WORKERS.
+        """
+        if self._worker_slots is None:
+            self._worker_slots = asyncio.Semaphore(self._max_workers)
+        slots = self._worker_slots
+        acquire = asyncio.ensure_future(slots.acquire())
+        cancelled = asyncio.ensure_future(cancellation.wait())
+        try:
+            await asyncio.wait(
+                {acquire, cancelled}, return_when=asyncio.FIRST_COMPLETED
+            )
+        except BaseException:
+            # This request itself was cancelled (for example by the scheduler's
+            # timeout) while waiting for a slot.
+            acquire.cancel()
+            if acquire.done() and not acquire.cancelled():
+                slots.release()
+            raise
+        finally:
+            cancelled.cancel()
+        if not acquire.done():
+            acquire.cancel()
+            raise AnalysisCancelledError(cancellation.reason or "cancelled")
+        if cancellation.cancelled:
+            slots.release()
+            raise AnalysisCancelledError(cancellation.reason or "cancelled")
+        work = asyncio.ensure_future(asyncio.to_thread(self._evaluate, path, text))
+        work.add_done_callback(lambda _finished: slots.release())
+        return work
 
     def _overlay(self, workspace_id: str, document_id: str) -> _Overlay:
         if workspace_id not in self._packs:

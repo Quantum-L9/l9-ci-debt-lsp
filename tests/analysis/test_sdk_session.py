@@ -454,3 +454,64 @@ async def test_sdk_is_asked_to_finish_inside_the_budget() -> None:
     )
     await evaluate(session)
     assert seen["timeout_seconds"] < 15
+
+
+async def test_abandoned_sdk_workers_stay_bounded() -> None:
+    """Cancelled requests keep their SDK worker counted until it finishes.
+
+    The worker thread cannot be interrupted, so a cancelled request must not
+    free its slot early: rapid edits must not stack Semgrep processes.
+    """
+    from l9_debt_lsp.analysis.sdk_session import MAX_SDK_WORKERS
+
+    release = threading.Event()
+    lock = threading.Lock()
+    running = 0
+    peak = 0
+
+    def blocking(text: str) -> Evaluation:
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        release.wait(timeout=10)
+        with lock:
+            running -= 1
+        return broad_except(text)
+
+    sdk = FakeSDK(respond=blocking)
+    runtime = IncrementalAnalysisRuntime(SourceEvaluatorSession(sdk.probe()))
+    workspace = await runtime.open_workspace(workspace_uri="file:///repo", pack=PACK)
+    document = await runtime.open_document(
+        workspace_id=workspace["workspace_id"],
+        uri=URI,
+        language_id="python",
+        version=1,
+        text=TEXT,
+    )
+    tasks = []
+    for version in range(1, 9):
+        if version > 1:
+            await runtime.update_document(
+                workspace_id=workspace["workspace_id"],
+                document_id=document["document_id"],
+                version=version,
+                text=TEXT + "#" * version,
+            )
+        tasks.append(
+            asyncio.ensure_future(
+                runtime.evaluate_document(
+                    workspace_id=workspace["workspace_id"],
+                    document_id=document["document_id"],
+                )
+            )
+        )
+        await asyncio.sleep(0.05)
+    try:
+        await asyncio.sleep(0.2)
+        assert peak <= MAX_SDK_WORKERS
+    finally:
+        release.set()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await runtime.shutdown()
+    assert peak <= MAX_SDK_WORKERS
