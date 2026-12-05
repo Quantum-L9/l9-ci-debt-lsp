@@ -29,7 +29,7 @@ repo-validate: ## Byte-compile and import the package
 repo-check: ## Ruff lint, format check, strict mypy
 	@ruff check .
 	@ruff format --check .
-	-@mypy src --show-error-codes --pretty --install-types --non-interactive
+	@mypy src --show-error-codes --pretty --install-types --non-interactive
 
 repo-test-fast: ## Bounded pull-request selection
 	pytest tests/contracts tests/architecture tests/runtime -q
