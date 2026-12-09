@@ -31,7 +31,7 @@ dev = [
   # Exactly the version l9-ci-core pins in
   # .github/actions/install-consumer-ci/toolchain-lock.json (Core 39b03bac);
   # tests/architecture/test_mypy_gate.py holds the two equal.
-  "mypy==2.3.0",
+  "mypy==2.4.1",
   "pytest>=9.0.3,<10",
   "pytest-cov>=5,<7",
   "pytest-asyncio>=0.24,<2",
