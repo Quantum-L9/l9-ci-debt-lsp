@@ -17,6 +17,7 @@ publisher -- is the shipped code.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
@@ -29,6 +30,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from l9_debt_lsp import __version__
 
 ROOT = Path(__file__).resolve().parents[2]
 D14 = "pack identity incompatible, D14"
@@ -109,6 +112,45 @@ FAKE_EVALUATION = textwrap.dedent(
             )
         if "SLOW_SUPERSEDED" in content:
             time.sleep(3.0)
+        if "eval(" in content:
+            # One finding per eval( line, located where it is in the buffer
+            # the server evaluated; the message names that buffer's digest so
+            # a test can compare it with the editor's buffer.
+            findings = []
+            evidence = []
+            for index, text in enumerate(content.split("\\n")):
+                if "eval(" not in text:
+                    continue
+                column = text.index("eval(") + 1
+                location = Location(path, index + 1, column, index + 1, column + 5)
+                key = digest[:12] + "_" + str(index)
+                evidence.append(
+                    Evidence(
+                        evidence_id="evidence_" + key,
+                        evidence_type="semgrep_match",
+                        message="eval( executes arbitrary code",
+                        locations=(location,),
+                    )
+                )
+                findings.append(
+                    Finding(
+                        finding_id="finding_" + key,
+                        provider_id="semgrep",
+                        provider_rule_id="l9.baseline.python.exec-eval-use",
+                        canonical_rule_id="L9-PYTHON-EXEC-EVAL-USE",
+                        message="Use of eval() [buffer sha256 " + digest + "]",
+                        severity="informational",
+                        evidence_ids=("evidence_" + key,),
+                        locations=(location,),
+                    )
+                )
+            return SourceEvaluation(
+                path=path,
+                content_sha256=digest,
+                complete=True,
+                findings=tuple(findings),
+                evidence=tuple(evidence),
+            )
         if "except:" not in content:
             return SourceEvaluation(path=path, content_sha256=digest, complete=True)
         line = content.split("\\n").index("    except:") + 1
@@ -171,6 +213,7 @@ class LanguageClient:
         self._responses: dict[int, dict[str, Any]] = {}
         self._next_id = 0
         self.stderr = b""
+        self.initialize_result: dict[str, Any] = {}
         threading.Thread(target=self._read, daemon=True).start()
         threading.Thread(target=self._drain_stderr, daemon=True).start()
 
@@ -222,10 +265,11 @@ class LanguageClient:
         self._send({"method": method, "params": params})
 
     def initialize(self, root: Path) -> None:
-        self.request(
+        response = self.request(
             "initialize",
             {"processId": None, "rootUri": root.as_uri(), "capabilities": {}},
         )
+        self.initialize_result = response["result"]
         self.notify("initialized", {})
 
     def open(self, uri: str, text: str, version: int = 1) -> None:
@@ -247,6 +291,18 @@ class LanguageClient:
             {
                 "textDocument": {"uri": uri, "version": version},
                 "contentChanges": [{"text": text}],
+            },
+        )
+
+    def change_ranges(
+        self, uri: str, changes: list[dict[str, Any]], version: int
+    ) -> None:
+        """Send ``changes`` verbatim: ranged (incremental) and/or rangeless."""
+        self.notify(
+            "textDocument/didChange",
+            {
+                "textDocument": {"uri": uri, "version": version},
+                "contentChanges": changes,
             },
         )
 
@@ -363,3 +419,105 @@ def test_a_new_version_after_publication_is_published_again(client: Any) -> None
     assert "L9-PYTHON-BROAD-EXCEPT" not in codes(language_client.first_publication(uri))
     language_client.change(uri, KNOWN_BAD, version=2)
     assert "L9-PYTHON-BROAD-EXCEPT" in codes(language_client.first_publication(uri))
+
+
+# LSP-SYNC-KIND: the text-document sync kind the client receives is the one
+# didChange honours. On a8cd17b2 pygls advertised Incremental (its default),
+# the custom initialize result (Full, quickfix CodeActionOptions) never reached
+# the client, and didChange took the last change's text as the whole buffer.
+
+EVAL_BASE = "def f(value):\n    x = 1\n    return value\n"
+EVAL_RULE = "L9-PYTHON-EXEC-EVAL-USE"
+
+
+def ranged(start: tuple[int, int], end: tuple[int, int], text: str) -> dict[str, Any]:
+    return {
+        "range": {
+            "start": {"line": start[0], "character": start[1]},
+            "end": {"line": end[0], "character": end[1]},
+        },
+        "text": text,
+    }
+
+
+def eval_diagnostics(diagnostics: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [item for item in diagnostics if item.get("code") == EVAL_RULE]
+
+
+def buffer_digest(text: str) -> str:
+    return "[buffer sha256 " + hashlib.sha256(text.encode("utf-8")).hexdigest() + "]"
+
+
+def test_initialize_advertises_the_sync_kind_and_capabilities_the_server_declares(
+    client: Any,
+) -> None:
+    language_client, _workspace = client
+    result = language_client.initialize_result
+    sync = result["capabilities"]["textDocumentSync"]
+    # Exactly one sync kind is advertised, and it is Incremental (2).
+    assert isinstance(sync, dict)
+    assert sync["change"] == 2
+    assert sync["openClose"] is True
+    assert result["capabilities"]["codeActionProvider"] == {
+        "codeActionKinds": ["quickfix"],
+        "resolveProvider": False,
+    }
+    assert result["serverInfo"] == {"name": "l9-ci-debt-lsp", "version": __version__}
+
+
+def test_a_ranged_change_is_analysed_at_the_edited_line(client: Any) -> None:
+    language_client, workspace = client
+    uri = (workspace / "app.py").as_uri()
+    language_client.open(uri, EVAL_BASE, version=1)
+    assert not eval_diagnostics(language_client.first_publication(uri))
+    # value -> eval(value) on line 2 (0-based), characters 11..16, unsaved.
+    language_client.change_ranges(uri, [ranged((2, 11), (2, 16), "eval(value)")], 2)
+    expected = "def f(value):\n    x = 1\n    return eval(value)\n"
+    found = eval_diagnostics(language_client.first_publication(uri))
+    assert len(found) == 1
+    assert found[0]["range"]["start"]["line"] == 2
+    assert found[0]["range"]["start"]["character"] == 11
+    assert buffer_digest(expected) in found[0]["message"]
+
+
+def test_the_server_buffer_equals_the_editor_buffer_after_every_change(
+    client: Any,
+) -> None:
+    language_client, workspace = client
+    uri = (workspace / "app.py").as_uri()
+    editor = "x = eval(a)\n"
+    language_client.open(uri, editor, version=1)
+    found = eval_diagnostics(language_client.first_publication(uri))
+    assert buffer_digest(editor) in found[0]["message"]
+    steps: list[tuple[list[dict[str, Any]], str]] = [
+        # Insert two lines before line 0: the finding moves to line 2.
+        ([ranged((0, 0), (0, 0), "import os\n\n")], "import os\n\nx = eval(a)\n"),
+        # Several ranged changes in one notification, applied in order.
+        (
+            [
+                ranged((2, 9), (2, 10), "b"),
+                ranged((3, 0), (3, 0), "y = eval(b)\n"),
+            ],
+            "import os\n\nx = eval(b)\ny = eval(b)\n",
+        ),
+        # A deletion spanning lines.
+        ([ranged((0, 0), (2, 0), "")], "x = eval(b)\ny = eval(b)\n"),
+    ]
+    for version, (changes, expected) in enumerate(steps, start=2):
+        language_client.change_ranges(uri, changes, version)
+        found = eval_diagnostics(language_client.first_publication(uri))
+        lines = [n for n, text in enumerate(expected.split("\n")) if "eval(" in text]
+        assert [item["range"]["start"]["line"] for item in found] == lines
+        assert all(buffer_digest(expected) in item["message"] for item in found)
+
+
+def test_a_change_without_a_range_replaces_the_whole_document(client: Any) -> None:
+    language_client, workspace = client
+    uri = (workspace / "app.py").as_uri()
+    language_client.open(uri, EVAL_BASE, version=1)
+    assert not eval_diagnostics(language_client.first_publication(uri))
+    replacement = "\n\n\nz = eval(q)\n"
+    language_client.change_ranges(uri, [{"text": replacement}], 2)
+    found = eval_diagnostics(language_client.first_publication(uri))
+    assert [item["range"]["start"]["line"] for item in found] == [3]
+    assert buffer_digest(replacement) in found[0]["message"]
