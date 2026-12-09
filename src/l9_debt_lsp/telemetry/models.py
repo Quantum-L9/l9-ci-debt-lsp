@@ -3,6 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+# Consent values under which an event may be spooled: an individual opt-in, or
+# an organization policy that requires telemetry. Every other value
+# (not_granted, not_required, organization_disabled) spools nothing.
+SPOOL_CONSENT = frozenset({"granted", "organization_required"})
+
 
 @dataclass(frozen=True)
 class TelemetryPolicy:
@@ -17,6 +22,11 @@ class TelemetryPolicy:
     @property
     def persistence_enabled(self) -> bool:
         return self.mode != "disabled"
+
+    @property
+    def spool_allowed(self) -> bool:
+        """Whether one event may be spooled now: persistence on and consent held."""
+        return self.persistence_enabled and self.consent in SPOOL_CONSENT
 
     @property
     def delivery_enabled(self) -> bool:

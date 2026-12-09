@@ -1,20 +1,22 @@
 from __future__ import annotations
 
+import asyncio
 import json
-from pathlib import Path
+import logging
+import threading
+from collections.abc import Callable, Coroutine
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from lsprotocol.types import (
+    TEXT_DOCUMENT_CODE_ACTION,
     CodeAction,
+    CodeActionKind,
     CodeActionOptions,
     CodeActionParams,
     DidChangeTextDocumentParams,
     DidCloseTextDocumentParams,
     DidOpenTextDocumentParams,
-    InitializeParams,
-    InitializeResult,
-    InitializeResultServerInfoType,
-    ServerCapabilities,
     TextDocumentSyncKind,
 )
 from pygls.server import LanguageServer
@@ -27,11 +29,16 @@ from l9_debt_lsp.analysis.identity import (
     workspace_identity,
 )
 from l9_debt_lsp.analysis.models import PackContext
+from l9_debt_lsp.cli import schema_root
 from l9_debt_lsp.diagnostics.lsp_types import (
     to_lsp_diagnostic,
 )
 from l9_debt_lsp.diagnostics.publisher import (
     DiagnosticPublisher,
+)
+from l9_debt_lsp.packs.activation import (
+    TELEMETRY_FAILURES,
+    telemetry_consent_granted,
 )
 from l9_debt_lsp.packs.paths import (
     StatePaths,
@@ -57,12 +64,21 @@ from l9_debt_lsp.runtime.telemetry_service import (
 
 SERVER_NAME = "l9-ci-debt-lsp"
 SERVER_VERSION = __version__
-SCHEMA_ROOT = Path("schemas/lsp").resolve()
+SCHEMA_ROOT = schema_root()
+
+# The text-document sync kind is advertised by pygls's own ``initialize``
+# (built in; a user-registered ``initialize`` feature runs after it and its
+# return value never reaches the client). Declaring the kind here makes the
+# advertised capability and the ``didChange`` handling below one decision:
+# Incremental, with every change applied by pygls's workspace document.
+TEXT_DOCUMENT_SYNC_KIND = TextDocumentSyncKind.Incremental
 
 server = LanguageServer(
     SERVER_NAME,
     SERVER_VERSION,
+    text_document_sync_kind=TEXT_DOCUMENT_SYNC_KIND,
 )
+logger = logging.getLogger(__name__)
 runtime = build_default_runtime()
 state_paths = StatePaths(default_state_root())
 
@@ -75,6 +91,75 @@ async def publish_callback(
         uri,
         [to_lsp_diagnostic(value) for value in diagnostics],
     )
+    schedule_diagnostics_shown(diagnostics)
+
+
+# Server-side telemetry never runs on the LSP event loop: spooling an event
+# rescans the whole queue on disk (TelemetrySpool.enforce_limits), which would
+# hold up later document changes and cancellations. One worker thread keeps
+# spool writes serialized; at most TELEMETRY_BACKLOG publications may wait, and
+# beyond that a publication's telemetry is dropped rather than delaying the
+# editor (telemetry fails closed, ADR-LSP-021..023).
+TELEMETRY_BACKLOG = 64
+_telemetry_executor = ThreadPoolExecutor(
+    max_workers=1,
+    thread_name_prefix="l9-telemetry",
+)
+_telemetry_backlog = threading.BoundedSemaphore(TELEMETRY_BACKLOG)
+# Serializes access to the shared EffectivenessTelemetry between the worker
+# and the client-report handler, one event at a time.
+_telemetry_lock = threading.Lock()
+
+
+def schedule_diagnostics_shown(diagnostics: list[dict[str, object]]) -> bool:
+    """Queue server-side ``diagnostic_shown`` emission off the event loop.
+
+    Returns whether the publication was queued; ``False`` when there is
+    nothing to emit or the bounded backlog is full.
+    """
+    if not diagnostics:
+        return False
+    if not _telemetry_backlog.acquire(blocking=False):
+        return False
+    future = _telemetry_executor.submit(emit_diagnostics_shown, list(diagnostics))
+    future.add_done_callback(lambda _done: _telemetry_backlog.release())
+    return True
+
+
+def wait_for_telemetry(timeout: float | None = None) -> None:
+    """Block until every previously queued telemetry task has finished.
+
+    The single worker runs tasks in order, so a no-op submitted now completes
+    only after everything queued before it.
+    """
+    marker: Future[None] = _telemetry_executor.submit(lambda: None)
+    marker.result(timeout=timeout)
+
+
+def emit_diagnostics_shown(diagnostics: list[dict[str, object]]) -> None:
+    """Spool a server-side ``diagnostic_shown`` per published diagnostic.
+
+    Only under granted telemetry consent; the consent check reads the stored
+    policy without creating one, so the default leaves no footprint. Each event
+    carries the diagnostic's pack id/version, corpus snapshot and canonical rule
+    id. Runs on the telemetry worker (see ``schedule_diagnostics_shown``);
+    telemetry fails closed (ADR-LSP-021..023).
+    """
+    if not diagnostics:
+        return
+    try:
+        for diagnostic in diagnostics:
+            with _telemetry_lock:
+                # Consent is read again for every event: a revocation during a
+                # publication stops the very next event, not the next
+                # publication. The read never creates a policy.
+                if not telemetry_consent_granted(
+                    paths=state_paths, schema_root=SCHEMA_ROOT
+                ):
+                    return
+                effectiveness_telemetry().diagnostic_shown(diagnostic)
+    except TELEMETRY_FAILURES:
+        return
 
 
 publisher = DiagnosticPublisher(
@@ -162,25 +247,6 @@ def _plain(value: Any) -> Any:
     return value
 
 
-@server.feature("initialize")
-def initialize(
-    _params: InitializeParams,
-) -> InitializeResult:
-    return InitializeResult(
-        capabilities=ServerCapabilities(
-            text_document_sync=TextDocumentSyncKind.Full,
-            code_action_provider=CodeActionOptions(
-                code_action_kinds=["quickfix"],
-                resolve_provider=False,
-            ),
-        ),
-        server_info=InitializeResultServerInfoType(
-            name=SERVER_NAME,
-            version=SERVER_VERSION,
-        ),
-    )
-
-
 @server.feature("textDocument/didOpen")
 async def did_open(
     params: DidOpenTextDocumentParams,
@@ -213,18 +279,66 @@ async def did_open(
     )
 
 
+# Tasks scheduled by ``did_change``; the loop holds tasks only weakly, so a
+# strong reference keeps each one alive until it finishes.
+_change_tasks: set[asyncio.Task[None]] = set()
+
+
+def _log_change_failure(task: asyncio.Task[None]) -> None:
+    _change_tasks.discard(task)
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error is not None:
+        logger.error(
+            "textDocument/didChange analysis failed",
+            exc_info=(type(error), error, error.__traceback__),
+        )
+
+
+def _schedule_change(work: Coroutine[Any, Any, None]) -> None:
+    task = asyncio.ensure_future(work)
+    _change_tasks.add(task)
+    task.add_done_callback(_log_change_failure)
+
+
 @server.feature("textDocument/didChange")
-async def did_change(
+def did_change(
     params: DidChangeTextDocumentParams,
 ) -> None:
-    document_id = document_identity(params.text_document.uri)
+    """Analyse the editor's whole buffer at the version this change produced.
+
+    pygls applies every content change, ranged (incremental) or rangeless
+    (whole document, per the LSP specification), to its workspace document
+    before it calls this handler, so that document is the editor's buffer.
+    The buffer is read here, synchronously, so a later change cannot be
+    applied in between and be reported under this version.
+    """
+    uri = params.text_document.uri
+    document_id = document_identity(uri)
     workspace_id = workspace_by_document.get(document_id)
     if workspace_id is None:
         return
     if not params.content_changes:
         return
-    text = params.content_changes[-1].text
-    version = params.text_document.version
+    text = server.workspace.get_text_document(uri).source
+    _schedule_change(
+        _update_and_publish(
+            workspace_id=workspace_id,
+            document_id=document_id,
+            version=params.text_document.version,
+            text=text,
+        )
+    )
+
+
+async def _update_and_publish(
+    *,
+    workspace_id: str,
+    document_id: str,
+    version: int,
+    text: str,
+) -> None:
     await runtime.update_document(
         workspace_id=workspace_id,
         document_id=document_id,
@@ -256,7 +370,13 @@ async def did_close(
     )
 
 
-@server.feature("textDocument/codeAction")
+@server.feature(
+    TEXT_DOCUMENT_CODE_ACTION,
+    CodeActionOptions(
+        code_action_kinds=[CodeActionKind.QuickFix],
+        resolve_provider=False,
+    ),
+)
 def code_action(
     params: CodeActionParams,
 ) -> list[CodeAction]:
@@ -317,43 +437,63 @@ def l9_telemetry_report(
     # propagate. Exception (not BaseException) keeps cancellation propagating.
     # nosemgrep: l9.baseline.python.broad-except
     try:
-        _dispatch_telemetry(effectiveness_telemetry(), event, payload)
+        action = _telemetry_action(event, payload)
+        with _telemetry_lock:
+            # Same consent gate as server-side emission (#94): spool only under
+            # granted or organization_required consent. A missing policy is
+            # read as not granted and is never created.
+            if not telemetry_consent_granted(
+                paths=state_paths, schema_root=SCHEMA_ROOT
+            ):
+                return {
+                    "status": "refused",
+                    "event": event,
+                    "reason": "telemetry consent not granted",
+                }
+            action(effectiveness_telemetry())
     except Exception:
         return {"status": "error"}
     return {"status": "accepted", "event": event}
 
 
-def _dispatch_telemetry(
-    telemetry: EffectivenessTelemetry,
+def _telemetry_action(
     event: str,
     payload: dict[str, Any],
-) -> None:
+) -> Callable[[EffectivenessTelemetry], None]:
+    """Resolve a client report to the emission it asks for, without emitting.
+
+    Raises ``ValueError`` for an unsupported event or payload shape, so the
+    report is classified before any consent read or telemetry state exists.
+    """
     diagnostic = payload.get("diagnostic")
     provenance = payload.get("provenance")
+    action = payload.get("action")
+    analysis = payload.get("analysis")
     if event == "diagnostic_shown" and isinstance(diagnostic, dict):
-        telemetry.diagnostic_shown(diagnostic)
-    elif event == "diagnostic_dismissed" and isinstance(diagnostic, dict):
-        telemetry.diagnostic_dismissed(diagnostic)
-    elif event == "false_positive_disposition" and isinstance(diagnostic, dict):
-        telemetry.disposition(
+        return lambda telemetry: telemetry.diagnostic_shown(diagnostic)
+    if event == "diagnostic_dismissed" and isinstance(diagnostic, dict):
+        return lambda telemetry: telemetry.diagnostic_dismissed(diagnostic)
+    if event == "false_positive_disposition" and isinstance(diagnostic, dict):
+        disposition = str(payload.get("disposition", "unknown"))
+        return lambda telemetry: telemetry.disposition(
             diagnostic=diagnostic,
-            disposition=str(payload.get("disposition", "unknown")),
+            disposition=disposition,
         )
-    elif event == "quick_fix_offered" and isinstance(payload.get("action"), dict):
-        telemetry.quick_fix_offered(payload["action"])
-    elif event == "quick_fix_applied" and isinstance(provenance, dict):
-        telemetry.quick_fix_applied(provenance)
-    elif event == "quick_fix_rejected" and isinstance(provenance, dict):
-        telemetry.quick_fix_rejected(provenance)
-    elif event == "quick_fix_outcome" and isinstance(provenance, dict):
-        telemetry.quick_fix_outcome(
+    if event == "quick_fix_offered" and isinstance(action, dict):
+        return lambda telemetry: telemetry.quick_fix_offered(action)
+    if event == "quick_fix_applied" and isinstance(provenance, dict):
+        return lambda telemetry: telemetry.quick_fix_applied(provenance)
+    if event == "quick_fix_rejected" and isinstance(provenance, dict):
+        return lambda telemetry: telemetry.quick_fix_rejected(provenance)
+    if event == "quick_fix_outcome" and isinstance(provenance, dict):
+        outcome = str(payload.get("outcome", "outcome_unknown"))
+        return lambda telemetry: telemetry.quick_fix_outcome(
             provenance=provenance,
-            outcome=str(payload.get("outcome", "outcome_unknown")),
+            outcome=outcome,
         )
-    elif event == "latency_bucket" and isinstance(payload.get("analysis"), dict):
-        telemetry.analysis_latency(payload["analysis"])
-    else:
-        raise ValueError(f"unsupported telemetry event: {event}")
+    if event == "latency_bucket" and isinstance(analysis, dict):
+        return lambda telemetry: telemetry.analysis_latency(analysis)
+    raise ValueError(f"unsupported telemetry event: {event}")
 
 
 @server.feature("l9/serverCapabilities")

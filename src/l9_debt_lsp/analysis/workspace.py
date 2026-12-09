@@ -9,6 +9,7 @@ from .errors import (
     DocumentLimitError,
     DocumentNotFoundError,
     DocumentVersionError,
+    StaleAnalysisResultError,
     WorkspaceClosedError,
     WorkspaceNotFoundError,
 )
@@ -234,11 +235,35 @@ class WorkspaceManager:
         workspace_id: str,
         document_id: str,
         dependencies: Iterable[str],
+        expected_generation: int | None = None,
     ) -> tuple[str, ...]:
+        """Record a document's dependencies; bump the generation only on change.
+
+        ``expected_generation`` makes the freshness check and the update one
+        atomic step: when the workspace has moved on since the analysis was
+        requested, nothing is recorded and ``StaleAnalysisResultError`` is
+        raised. Recording an unchanged dependency set is not a workspace
+        change, so it does not bump the generation (a bump there made every
+        completed evaluation stale itself and every other in-flight one).
+        """
         normalized = tuple(sorted(set(dependencies)))
         async with self._lock:
             state = self._require_open_workspace(workspace_id)
             self._require_document(state, document_id)
+            if (
+                expected_generation is not None
+                and state.generation != expected_generation
+            ):
+                raise StaleAnalysisResultError("workspace generation changed")
+            current = tuple(
+                sorted(
+                    dependency
+                    for dependency, dependents in state.reverse_dependencies.items()
+                    if document_id in dependents
+                )
+            )
+            if current == normalized:
+                return normalized
             for dependents in state.reverse_dependencies.values():
                 dependents.discard(document_id)
             for dependency in normalized:
