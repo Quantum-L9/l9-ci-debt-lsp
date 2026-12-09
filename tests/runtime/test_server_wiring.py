@@ -4,11 +4,16 @@ from pathlib import Path
 
 import pytest
 from lsprotocol.types import (
+    ClientCapabilities,
     CodeActionContext,
+    CodeActionOptions,
     CodeActionParams,
+    InitializeParams,
     Position,
     Range,
     TextDocumentIdentifier,
+    TextDocumentSyncKind,
+    TextDocumentSyncOptions,
 )
 
 import l9_debt_lsp.server as server_module
@@ -40,7 +45,6 @@ def test_dormant_features_are_registered() -> None:
     assert "l9/telemetry/report" in features
     # Existing lifecycle handlers remain wired.
     for method in (
-        "initialize",
         "textDocument/didOpen",
         "textDocument/didChange",
         "textDocument/didClose",
@@ -48,10 +52,32 @@ def test_dormant_features_are_registered() -> None:
         assert method in features
 
 
+def test_no_user_initialize_feature_shadows_the_advertised_capabilities() -> None:
+    # pygls answers initialize with its built-in handler; a user feature of
+    # the same name runs after it and its result never reaches the client
+    # (LSP-SYNC-KIND). Capabilities are declared through the LanguageServer
+    # and feature options instead, so no such dead handler may exist.
+    assert "initialize" not in server_module.server.lsp.fm.features
+    assert not hasattr(server_module, "initialize")
+
+
 def test_initialize_advertises_a_backed_code_action_provider() -> None:
-    result = server_module.initialize(None)  # type: ignore[arg-type]
+    # The result pygls actually sends: its built-in initialize handler.
+    result = server_module.server.lsp.lsp_initialize(
+        InitializeParams(capabilities=ClientCapabilities(), process_id=None)
+    )
     provider = result.capabilities.code_action_provider
-    assert provider is not None
+    assert provider == CodeActionOptions(
+        code_action_kinds=["quickfix"],
+        resolve_provider=False,
+    )
+    sync = result.capabilities.text_document_sync
+    assert isinstance(sync, TextDocumentSyncOptions)
+    assert sync.change == TextDocumentSyncKind.Incremental
+    assert sync.change == server_module.TEXT_DOCUMENT_SYNC_KIND
+    assert result.server_info is not None
+    assert result.server_info.name == server_module.SERVER_NAME
+    assert result.server_info.version == server_module.SERVER_VERSION
     # The advertised quickfix provider now has a registered handler behind it.
     assert "textDocument/codeAction" in server_module.server.lsp.fm.features
 
