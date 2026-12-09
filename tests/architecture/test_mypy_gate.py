@@ -147,3 +147,89 @@ def test_type_error_fails_gate(gate_tree: Path, mypy_cache: Path) -> None:
     assert result.returncode != 0, output
     assert "_mypy_gate_witness.py" in output, output
     assert "[return-value]" in output, output
+
+
+# --- Audit criteria (independent auditor, PR #103 at 89656a0d) ---------------
+#
+# The witness above has to fail whenever the strict mypy gate is masked. Two
+# masks leave the gate passing a type error while the witness stays green:
+#
+# * F1: a root ``mypy.ini`` that sets ``ignore_errors``. mypy reads
+#   ``mypy.ini`` before ``pyproject.toml``, so ``make repo-check`` and CI's
+#   ``mypy src`` both pass a type error. ``gate_tree`` copies only
+#   ``Repo.mk``, ``pyproject.toml``, ``ruff.toml`` and ``src/``.
+# * F2: ``.IGNORE: repo-check`` in the root ``Makefile``. ``make check`` and
+#   ``make repo-check`` then exit 0 on a type error, and the witness runs
+#   ``make -f Repo.mk`` only.
+#
+# Each criterion applies one mask to a copy of this checkout and runs the
+# witness tests there, deselecting the ``test_audit_`` tests so the copy does
+# not recurse. The witness must fail. These criteria do not prescribe how the
+# witness closes the gap.
+
+AUDIT_COPY_IGNORED = shutil.ignore_patterns(
+    ".git",
+    ".venv",
+    "__pycache__",
+    "*.egg-info",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "node_modules",
+)
+
+
+def _audit_masked_copy(tmp_path: Path) -> Path:
+    tree = tmp_path / "checkout"
+    shutil.copytree(ROOT, tree, ignore=AUDIT_COPY_IGNORED)
+    return tree
+
+
+def _audit_run_witness(tree: Path) -> subprocess.CompletedProcess[str]:
+    witness = Path(__file__).resolve().relative_to(ROOT)
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "-k",
+            "not test_audit_",
+            str(witness),
+        ],
+        cwd=tree,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=900,
+    )
+
+
+def test_audit_witness_fails_when_mypy_ini_masks_the_gate(tmp_path: Path) -> None:
+    tree = _audit_masked_copy(tmp_path)
+    (tree / "mypy.ini").write_text("[mypy]\nignore_errors = True\n", encoding="utf-8")
+    result = _audit_run_witness(tree)
+    assert result.returncode != 0, (
+        "F1: a root mypy.ini with ignore_errors masks `make repo-check` and CI's "
+        "`mypy src`, but the witness still passes:\n" + result.stdout + result.stderr
+    )
+
+
+def test_audit_witness_fails_when_the_makefile_ignores_repo_check(
+    tmp_path: Path,
+) -> None:
+    tree = _audit_masked_copy(tmp_path)
+    makefile = tree / "Makefile"
+    makefile.write_text(
+        makefile.read_text(encoding="utf-8") + "\n.IGNORE: repo-check\n",
+        encoding="utf-8",
+    )
+    result = _audit_run_witness(tree)
+    assert result.returncode != 0, (
+        "F2: `.IGNORE: repo-check` in the root Makefile masks `make check` and "
+        "`make repo-check`, but the witness still passes:\n"
+        + result.stdout
+        + result.stderr
+    )
