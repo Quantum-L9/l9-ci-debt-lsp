@@ -3,7 +3,8 @@
 # CI parity:
 #   setup     -> the install steps of the phase workflows
 #   validate  -> byte-compile and import the package
-#   check     -> ruff check, ruff format --check, strict mypy
+#   check     -> ruff check, ruff format --check, strict mypy (unmasked and
+#                offline: every stub it needs is a pinned dev dependency)
 #   test-fast -> the bounded pull-request selection
 #   test      -> the full pytest suite
 #
@@ -29,7 +30,7 @@ repo-validate: ## Byte-compile and import the package
 repo-check: ## Ruff lint, format check, strict mypy
 	@ruff check .
 	@ruff format --check .
-	@mypy src --show-error-codes --pretty --install-types --non-interactive
+	@mypy src --show-error-codes --pretty
 
 repo-test-fast: ## Bounded pull-request selection
 	pytest tests/contracts tests/architecture tests/runtime -q
