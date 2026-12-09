@@ -45,10 +45,18 @@ so the gate depended on the network.
   does not read `uv.lock`, so a range would let the gate's stubs drift. Both stubs
   are pinned to the versions `uv lock` resolved. `requirements-ci.txt` keeps its
   compatible `types-jsonschema` range (outside this lane's write paths).
-- **Witness runs the real recipe.** `tests/architecture/test_mypy_gate.py` copies
-  `Repo.mk`, `pyproject.toml`, `ruff.toml` and `src/` to a temporary tree and runs
-  `make -f Repo.mk repo-check` there, clean and with an injected
-  `[return-value]` error, so it proves the make exit status, not just mypy's.
-  It sits in `tests/architecture`, which the bounded PR selection runs (about 4 s).
+- **Witness runs both gate entry points on the whole checkout.**
+  `tests/architecture/test_mypy_gate.py` copies the whole checkout (minus `.git`,
+  `.venv` and caches) and runs `make check` through the root `Makefile` facade
+  (what Core runs) and bare `mypy src` (what the phase workflows run), clean and
+  with an injected `[return-value]` error. A mask anywhere in the checkout, such
+  as a root `mypy.ini` with `ignore_errors` (auditor F1) or `.IGNORE: repo-check`
+  in the `Makefile` (auditor F2), makes it fail. The auditor's criteria for F1
+  and F2 are in the same file, applied byte-identically (sha256 `2f71b18a…` at
+  the commit that added them). It sits in `tests/architecture`, which the bounded
+  PR selection runs.
+- **Stack.** The ADR-0052 file-scope check kept the witness and this document
+  out of #100, so they ship in stacked child #103 (CTO answer
+  ans-mypy-stack-0153). #100 merged first.
 - **Core lock vendored** as a constant with its source path and commit; re-vendor
   it when Core moves the pin.
