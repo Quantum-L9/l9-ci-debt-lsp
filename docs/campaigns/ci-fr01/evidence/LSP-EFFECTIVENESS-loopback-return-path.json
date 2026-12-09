@@ -1,0 +1,245 @@
+{
+ "hops": {
+  "0_consent": {
+   "org_default_applied": {
+    "consent": "granted",
+    "delivery_enabled": true,
+    "endpoint": "https://feedback.quantumaipartners.com/api/v1/events",
+    "endpoint_allowlist": [
+     "https://feedback.quantumaipartners.com/"
+    ],
+    "mode": "user_opt_in",
+    "organization_policy_id": "quantum-l9-core",
+    "persistence_enabled": true,
+    "retention_days": 30,
+    "schema_version": "l9.telemetry-policy-view/v1"
+   },
+   "rehearsal_policy": "org default with endpoint/allowlist moved to https://localhost:18443/"
+  },
+  "1_emit": {
+   "diagnostics": [
+    "L9-PYTHON-BROAD-EXCEPT"
+   ],
+   "event": {
+    "canonical_rule_id": "L9-PYTHON-BROAD-EXCEPT",
+    "event_id": "event_f834ce38e97c58f05ee358b671911a013ec044f14a476ac15fba2320986f6531",
+    "event_type": "diagnostic_shown",
+    "rule_pack_id": "pack_0e39127dd86d33fcc22c4c020e784e40545649b16cdea9b805571c08cbffef33",
+    "rule_pack_version": "0.1.0",
+    "schema_version": "l9.telemetry-event/v1"
+   },
+   "event_keys": [
+    "action_id",
+    "analysis_request_id",
+    "canonical_rule_id",
+    "client_name",
+    "client_version",
+    "corpus_snapshot",
+    "disposition",
+    "event_id",
+    "event_type",
+    "finding_id",
+    "installation_id",
+    "latency_bucket",
+    "limitations",
+    "lsp_version",
+    "occurred_at",
+    "outcome",
+    "provider_rule_id",
+    "rule_pack_id",
+    "rule_pack_version",
+    "schema_version",
+    "sequence",
+    "session_id",
+    "template_id"
+   ],
+   "session": [
+    "initialize",
+    "initialized",
+    "textDocument/didOpen"
+   ]
+  },
+  "2_deliver": {
+   "consecutive_failures": 0,
+   "last_attempt_at": "2026-12-09T20:22:54.004430Z",
+   "last_delivery_status": "succeeded:201",
+   "last_successful_delivery_at": "2026-12-09T20:22:54.004430Z",
+   "limitations": [],
+   "next_attempt_at": null,
+   "schema_version": "l9.telemetry-delivery-state/v1"
+  },
+  "3_ingress_health_after": {
+   "consent_state": "granted",
+   "dead_letter_count": 0,
+   "last_delivery_status": "succeeded:201",
+   "last_successful_delivery_at": "2026-12-09T20:22:54.004430Z",
+   "limitations": [],
+   "oldest_event_age_seconds": null,
+   "policy_mode": "user_opt_in",
+   "queued_bytes": 0,
+   "queued_event_count": 0,
+   "schema_version": "l9.telemetry-health/v1",
+   "status": "healthy"
+  },
+  "4_readback": {
+   "record_paths": [
+    "corpus/ledger/events.jsonl",
+    "corpus/records/cr_9b735f4de6e0eacfa90fae0209151eb9d0e39aef5980299b0a291b295e5f778a.json"
+   ],
+   "verify_store": {
+    "accepted": 1,
+    "correction_count": 0,
+    "duplicates": 0,
+    "ledger_entries": 1,
+    "observation_count": 1,
+    "quarantine_count": 0,
+    "quarantined": 0,
+    "record_count": 1,
+    "schema": "l9.ingestion-verification/v1",
+    "status": "valid"
+   }
+  },
+  "5_materialize": {
+   "first": {
+    "catalog_pack_count": 1,
+    "counts": {
+     "accepted": 1,
+     "duplicate": 0,
+     "not_eligible": 0
+    },
+    "dispositions": [
+     {
+      "event_id": "event_f834ce38e97c58f05ee358b671911a013ec044f14a476ac15fba2320986f6531",
+      "outcome_class": "diagnostic_shown",
+      "outcome_id": "outcome_cf4a0a596aa76c28df6fee18d00b7e1e5eefcbd9e539469df23a0b6483236059",
+      "reason": null,
+      "status": "accepted"
+     }
+    ],
+    "not_eligible_reasons": {},
+    "schema_version": "l9.outcome-materialization-result/v1"
+   },
+   "replay_counts": {
+    "accepted": 0,
+    "duplicate": 1,
+    "not_eligible": 0
+   }
+  },
+  "6_report": {
+   "baseline_report_id": "effect_df56b8c8f8afe3246ab013763240171ea9002f84e42cf3f18104ac73a0007a12",
+   "compare": {
+    "baseline_report_id": "effect_df56b8c8f8afe3246ab013763240171ea9002f84e42cf3f18104ac73a0007a12",
+    "comparison_id": "drift_e759dafc6cbed1759f994b60c34229f9c2990ffc73eddabc1a46f1e492a07259",
+    "current_report_id": "effect_70d13e1663339622b804ea67ab4ad35ed812a33baf1cdde7f9560091ab9e4327",
+    "limitations": [],
+    "metric_deltas": {
+     "coverage_ratio": {
+      "absolute_delta": 1.0,
+      "relative_delta": null
+     },
+     "escape_ratio": {
+      "absolute_delta": null,
+      "relative_delta": null
+     },
+     "false_positive_ratio": {
+      "absolute_delta": null,
+      "relative_delta": null
+     },
+     "p95_latency_ms": {
+      "absolute_delta": null,
+      "relative_delta": null
+     },
+     "prevention_ratio": {
+      "absolute_delta": null,
+      "relative_delta": null
+     },
+     "unknown_ratio": {
+      "absolute_delta": null,
+      "relative_delta": null
+     }
+    },
+    "pack_identity_compatible": true,
+    "regression_state": "insufficient_evidence",
+    "schema_version": "l9.effectiveness-drift/v1"
+   },
+   "current_report_id": "effect_70d13e1663339622b804ea67ab4ad35ed812a33baf1cdde7f9560091ab9e4327",
+   "pack_metrics": {
+    "active_rule_count": 1,
+    "coverage_ratio": 1.0,
+    "escape_ratio": 0.0,
+    "evaluation_count": 1,
+    "false_positive_ratio": null,
+    "observed_rule_count": 1,
+    "p95_latency_ms": null,
+    "prevention_ratio": 0.0,
+    "unknown_ratio": 0.0
+   },
+   "recommendations": [
+    {
+     "identity": "L9-PYTHON-BROAD-EXCEPT",
+     "reasons": [
+      "requires at least 20 observations"
+     ],
+     "scope": "rule",
+     "state": "insufficient_evidence"
+    },
+    {
+     "identity": "pack_0e39127dd86d33fcc22c4c020e784e40545649b16cdea9b805571c08cbffef33",
+     "reasons": [
+      "requires at least 100 observations"
+     ],
+     "scope": "pack",
+     "state": "insufficient_evidence"
+    }
+   ],
+   "verify": {
+    "observation_count": 1,
+    "pack_id": "pack_0e39127dd86d33fcc22c4c020e784e40545649b16cdea9b805571c08cbffef33",
+    "pack_version": "0.1.0",
+    "report_id": "effect_70d13e1663339622b804ea67ab4ad35ed812a33baf1cdde7f9560091ab9e4327",
+    "report_sha256": "4fe13bbfc53193c9f11c08c4999ad2f9e4816286bb720d42fbec3194ac654641",
+    "schema_version": "l9.effectiveness-verification/v1",
+    "status": "valid"
+   }
+  }
+ },
+ "hosted_probe": {
+  "request": "POST https://feedback.quantumaipartners.com/api/v1/events, empty gzip body, no bearer, LSP httpx client, TLS verified",
+  "response": {
+   "body": {
+    "reason": "bearer authentication failed",
+    "status": "rejected"
+   },
+   "server": "l9-intelligence-ingress/1",
+   "status": 401
+  }
+ },
+ "intelligence": {
+  "note": "the revision deployed behind https://feedback.quantumaipartners.com",
+  "repository": "Quantum-L9/l9-ci-debt-intelligence",
+  "revision": "0a0a740f"
+ },
+ "lsp": {
+  "installed_package": "<site>/l9_debt_lsp",
+  "repository": "Quantum-L9/l9-ci-debt-lsp",
+  "revision": "9987d41",
+  "wheel": {
+   "name": "l9_ci_debt_lsp-1.0.0-py3-none-any.whl",
+   "sha256": "7f03c552c70881058b12f5c1ab61a4ef594965095505233d863051a16aa01ebc"
+  }
+ },
+ "pack": {
+  "archive_sha256": "22077fc6965246bf5d5a22d7969bb29c9c1f58d596b596519e1b118e274ad60b",
+  "compilation_id": "compile_8ad84233a6869ef17ba9c99671cbee00c7bb5c87b9e18b79d738d0adfd1f1012",
+  "pack_id": "pack_0e39127dd86d33fcc22c4c020e784e40545649b16cdea9b805571c08cbffef33",
+  "pack_version": "0.1.0",
+  "rule": {
+   "canonical_rule_id": "L9-PYTHON-BROAD-EXCEPT",
+   "kind": "semgrep_reference"
+  },
+  "source": "Intelligence assemble_pack + sign-defense-pack (experimental), throwaway local key"
+ },
+ "recorded_at": "2026-12-09T20:22:54.004430Z",
+ "schema": "l9.lsp-effectiveness-return-path-receipt/v1",
+ "scope": "loopback rehearsal: production ingress and production corpus NOT touched"
+}
