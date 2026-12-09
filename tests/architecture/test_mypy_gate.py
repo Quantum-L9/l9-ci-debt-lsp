@@ -5,8 +5,12 @@ gate passed with type errors. It also ran ``--install-types``, so the gate
 fetched stubs from the network at check time. This module holds three facts:
 
 * the gate is unmasked and offline (``@mypy``, no ``--install-types``);
-* a deliberate type error makes ``make repo-check`` fail, and the clean tree
-  passes it, run through the real ``Repo.mk`` recipe;
+* a deliberate type error fails both entry points of the gate, and the clean
+  tree passes both: ``make check`` through the root ``Makefile`` facade (what
+  Core runs) and bare ``mypy src`` (what the phase workflows run). Both run on a
+  copy of the whole checkout, so a mask anywhere in it, such as a root
+  ``mypy.ini`` with ``ignore_errors`` or ``.IGNORE: repo-check`` in the
+  ``Makefile``, makes this witness fail;
 * the dev extra pins mypy to exactly the version l9-ci-core locks.
 
 The Core lock value is vendored below (not fetched) so this runs offline and
@@ -44,6 +48,25 @@ REQUIRED_STUBS = ("types-jsonschema", "types-Pygments")
 
 INJECTED_ERROR = 'def witness() -> int:\n    return "not an int"\n'
 
+# The two entry points of the gate. A type error must fail each of them.
+GATE_ENTRY_POINTS = {
+    "make check": ["make", "--no-print-directory", "check"],
+    "mypy src": ["mypy", "src"],
+}
+
+# Local state that is not part of the checkout the gate judges.
+TREE_COPY_IGNORED = shutil.ignore_patterns(
+    ".git",
+    ".venv",
+    ".l9",
+    "__pycache__",
+    "*.egg-info",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "node_modules",
+)
+
 
 def _repo_check_recipe() -> list[str]:
     lines = REPO_MK.read_text(encoding="utf-8").splitlines()
@@ -62,16 +85,18 @@ def _dev_requirements() -> list[str]:
     return dev
 
 
-def _run_repo_check(tree: Path, cache: Path) -> subprocess.CompletedProcess[str]:
-    make = shutil.which("make")
-    assert make is not None, "make is required to run the repo-check gate"
+def _run_gate(
+    tree: Path, cache: Path, argv: list[str]
+) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     # The tree copy has no .venv, so Repo.mk resolves ruff and mypy from the
     # interpreter running this test (the repo-setup venv).
     env["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), env["PATH"]])
     env["MYPY_CACHE_DIR"] = str(cache)
+    executable = shutil.which(argv[0], path=env["PATH"])
+    assert executable is not None, f"{argv[0]} is required to run the mypy gate"
     return subprocess.run(
-        [make, "--no-print-directory", "-f", "Repo.mk", "repo-check"],
+        [executable, *argv[1:]],
         cwd=tree,
         env=env,
         capture_output=True,
@@ -83,14 +108,10 @@ def _run_repo_check(tree: Path, cache: Path) -> subprocess.CompletedProcess[str]
 
 @pytest.fixture(scope="module")
 def gate_tree(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    tree = tmp_path_factory.mktemp("repo-check-tree")
-    for name in ("Repo.mk", "pyproject.toml", "ruff.toml"):
-        shutil.copy2(ROOT / name, tree / name)
-    shutil.copytree(
-        ROOT / "src",
-        tree / "src",
-        ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"),
-    )
+    # The whole checkout, not a hand-picked subset: any file that can change
+    # how make or mypy judges the tree must be in the copy the gate runs on.
+    tree = tmp_path_factory.mktemp("repo-check-tree") / "checkout"
+    shutil.copytree(ROOT, tree, ignore=TREE_COPY_IGNORED)
     return tree
 
 
@@ -126,8 +147,11 @@ def test_required_stubs_are_exact_dev_pins() -> None:
         assert metadata.version(stub) == pinned, (stub, pinned)
 
 
-def test_clean_tree_passes_gate(gate_tree: Path, mypy_cache: Path) -> None:
-    result = _run_repo_check(gate_tree, mypy_cache)
+@pytest.mark.parametrize("entry_point", sorted(GATE_ENTRY_POINTS))
+def test_clean_tree_passes_gate(
+    gate_tree: Path, mypy_cache: Path, entry_point: str
+) -> None:
+    result = _run_gate(gate_tree, mypy_cache, GATE_ENTRY_POINTS[entry_point])
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Success: no issues found" in result.stdout, result.stdout
     # mypy records any stub package it wanted but could not find; with every
@@ -136,11 +160,14 @@ def test_clean_tree_passes_gate(gate_tree: Path, mypy_cache: Path) -> None:
     assert not missing.exists() or not missing.read_text().strip(), missing.read_text()
 
 
-def test_type_error_fails_gate(gate_tree: Path, mypy_cache: Path) -> None:
+@pytest.mark.parametrize("entry_point", sorted(GATE_ENTRY_POINTS))
+def test_type_error_fails_gate(
+    gate_tree: Path, mypy_cache: Path, entry_point: str
+) -> None:
     injected = gate_tree / "src" / "l9_debt_lsp" / "_mypy_gate_witness.py"
     injected.write_text(INJECTED_ERROR, encoding="utf-8")
     try:
-        result = _run_repo_check(gate_tree, mypy_cache)
+        result = _run_gate(gate_tree, mypy_cache, GATE_ENTRY_POINTS[entry_point])
     finally:
         injected.unlink()
     output = result.stdout + result.stderr
