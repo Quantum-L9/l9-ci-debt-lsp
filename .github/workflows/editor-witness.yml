@@ -35,10 +35,17 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          # The SDK is the pinned git dependency in pyproject.toml; Semgrep is
-          # the version the witness was recorded with (LSP-SEMGREP-DEP: neither
-          # this package nor the SDK installs it).
-          python -m pip install -e '.[dev]' 'semgrep==1.186.0'
+          # The SDK is the pinned git dependency in pyproject.toml.
+          python -m pip install -e '.[dev]'
+      - name: Semgrep
+        run: |
+          # The version the witness was recorded with (LSP-SEMGREP-DEP: neither
+          # this package nor the SDK installs it). Its own environment: Semgrep
+          # pins jsonschema~=4.25.1 and the SDK pins jsonschema==4.26.0, so
+          # they cannot share one; the SDK finds it as an executable on PATH.
+          python -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/pip" install --quiet 'semgrep==1.186.0'
+          echo "$RUNNER_TEMP/semgrep/bin" >> "$GITHUB_PATH"
       - name: Witness
         env:
           L9_LSP_EDITOR_WITNESS: required
