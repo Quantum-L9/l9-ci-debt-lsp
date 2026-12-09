@@ -4,9 +4,9 @@ import asyncio
 import json
 import logging
 import threading
-from dataclasses import replace
 from collections.abc import Callable, Coroutine
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
 from typing import Any
 
 from lsprotocol.types import (
@@ -256,7 +256,9 @@ def configured_active_pack_id() -> str | None:
             paths=state_paths,
             schema_root=SCHEMA_ROOT,
         ).pack_id
-    except (RuntimeError, *UNREADABLE_PACK_STATE):
+    except RuntimeError:
+        return None
+    except UNREADABLE_PACK_STATE:
         return None
 
 

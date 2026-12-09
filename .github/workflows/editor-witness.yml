@@ -1,0 +1,53 @@
+name: Editor Prevention Witness
+
+# INT-LSP (FACTORY-RELIABILITY-01): an installed wheel of this LSP, with an
+# installed signed defense pack, flags a known prevented pattern in an editor
+# session over JSON-RPC, through the real l9-ci SDK and the real Semgrep.
+#
+# The phase workflows run Python 3.11, where the SDK (Python >= 3.12) is not
+# installed and Semgrep is absent, so the witness skips there with the missing
+# piece named. This job provides its preconditions and sets
+# L9_LSP_EDITOR_WITNESS=required, so a missing precondition fails here instead
+# of skipping, and uploads the evidence record it writes.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  editor-witness:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          # The SDK is the pinned git dependency in pyproject.toml; Semgrep is
+          # the version the witness was recorded with (LSP-SEMGREP-DEP: neither
+          # this package nor the SDK installs it).
+          python -m pip install -e '.[dev]' 'semgrep==1.186.0'
+      - name: Witness
+        env:
+          L9_LSP_EDITOR_WITNESS: required
+          L9_LSP_EDITOR_WITNESS_RECORD: ${{ runner.temp }}/editor-prevention-witness.json
+        run: pytest tests/witness -v
+      - name: Record
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: editor-prevention-witness
+          path: ${{ runner.temp }}/editor-prevention-witness.json
+          if-no-files-found: error
