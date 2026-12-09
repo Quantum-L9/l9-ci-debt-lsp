@@ -1,22 +1,22 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from lsprotocol.types import (
+    TEXT_DOCUMENT_CODE_ACTION,
     CodeAction,
+    CodeActionKind,
     CodeActionOptions,
     CodeActionParams,
     DidChangeTextDocumentParams,
     DidCloseTextDocumentParams,
     DidOpenTextDocumentParams,
-    InitializeParams,
-    InitializeResult,
-    InitializeResultServerInfoType,
-    ServerCapabilities,
     TextDocumentSyncKind,
 )
 from pygls.server import LanguageServer
@@ -66,10 +66,19 @@ SERVER_NAME = "l9-ci-debt-lsp"
 SERVER_VERSION = __version__
 SCHEMA_ROOT = schema_root()
 
+# The text-document sync kind is advertised by pygls's own ``initialize``
+# (built in; a user-registered ``initialize`` feature runs after it and its
+# return value never reaches the client). Declaring the kind here makes the
+# advertised capability and the ``didChange`` handling below one decision:
+# Incremental, with every change applied by pygls's workspace document.
+TEXT_DOCUMENT_SYNC_KIND = TextDocumentSyncKind.Incremental
+
 server = LanguageServer(
     SERVER_NAME,
     SERVER_VERSION,
+    text_document_sync_kind=TEXT_DOCUMENT_SYNC_KIND,
 )
+logger = logging.getLogger(__name__)
 runtime = build_default_runtime()
 state_paths = StatePaths(default_state_root())
 
@@ -238,25 +247,6 @@ def _plain(value: Any) -> Any:
     return value
 
 
-@server.feature("initialize")
-def initialize(
-    _params: InitializeParams,
-) -> InitializeResult:
-    return InitializeResult(
-        capabilities=ServerCapabilities(
-            text_document_sync=TextDocumentSyncKind.Full,
-            code_action_provider=CodeActionOptions(
-                code_action_kinds=["quickfix"],
-                resolve_provider=False,
-            ),
-        ),
-        server_info=InitializeResultServerInfoType(
-            name=SERVER_NAME,
-            version=SERVER_VERSION,
-        ),
-    )
-
-
 @server.feature("textDocument/didOpen")
 async def did_open(
     params: DidOpenTextDocumentParams,
@@ -289,18 +279,66 @@ async def did_open(
     )
 
 
+# Tasks scheduled by ``did_change``; the loop holds tasks only weakly, so a
+# strong reference keeps each one alive until it finishes.
+_change_tasks: set[asyncio.Task[None]] = set()
+
+
+def _log_change_failure(task: asyncio.Task[None]) -> None:
+    _change_tasks.discard(task)
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error is not None:
+        logger.error(
+            "textDocument/didChange analysis failed",
+            exc_info=(type(error), error, error.__traceback__),
+        )
+
+
+def _schedule_change(work: Coroutine[Any, Any, None]) -> None:
+    task = asyncio.ensure_future(work)
+    _change_tasks.add(task)
+    task.add_done_callback(_log_change_failure)
+
+
 @server.feature("textDocument/didChange")
-async def did_change(
+def did_change(
     params: DidChangeTextDocumentParams,
 ) -> None:
-    document_id = document_identity(params.text_document.uri)
+    """Analyse the editor's whole buffer at the version this change produced.
+
+    pygls applies every content change, ranged (incremental) or rangeless
+    (whole document, per the LSP specification), to its workspace document
+    before it calls this handler, so that document is the editor's buffer.
+    The buffer is read here, synchronously, so a later change cannot be
+    applied in between and be reported under this version.
+    """
+    uri = params.text_document.uri
+    document_id = document_identity(uri)
     workspace_id = workspace_by_document.get(document_id)
     if workspace_id is None:
         return
     if not params.content_changes:
         return
-    text = params.content_changes[-1].text
-    version = params.text_document.version
+    text = server.workspace.get_text_document(uri).source
+    _schedule_change(
+        _update_and_publish(
+            workspace_id=workspace_id,
+            document_id=document_id,
+            version=params.text_document.version,
+            text=text,
+        )
+    )
+
+
+async def _update_and_publish(
+    *,
+    workspace_id: str,
+    document_id: str,
+    version: int,
+    text: str,
+) -> None:
     await runtime.update_document(
         workspace_id=workspace_id,
         document_id=document_id,
@@ -332,7 +370,13 @@ async def did_close(
     )
 
 
-@server.feature("textDocument/codeAction")
+@server.feature(
+    TEXT_DOCUMENT_CODE_ACTION,
+    CodeActionOptions(
+        code_action_kinds=[CodeActionKind.QuickFix],
+        resolve_provider=False,
+    ),
+)
 def code_action(
     params: CodeActionParams,
 ) -> list[CodeAction]:

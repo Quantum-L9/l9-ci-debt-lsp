@@ -43,7 +43,13 @@ def test_runtime_health_degrades_without_active_pack() -> None:
 
 def test_runtime_health_is_healthy_with_active_pack() -> None:
     runtime = build_default_runtime()
-    health = runtime_health(runtime, active_pack_id="pack_" + "a" * 64)
+    # Pin Semgrep present (LSP-SEMGREP-DEP): healthy needs every dependency,
+    # and this assertion must not depend on the test host's PATH.
+    health = runtime_health(
+        runtime,
+        active_pack_id="pack_" + "a" * 64,
+        which=lambda name: f"/usr/bin/{name}",
+    )
     assert health["status"] == "healthy"
     assert health["active_pack_id"] == "pack_" + "a" * 64
     assert health["limitations"] == []
