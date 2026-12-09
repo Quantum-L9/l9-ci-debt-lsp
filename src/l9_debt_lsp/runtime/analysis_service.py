@@ -7,6 +7,7 @@ from l9_debt_lsp.analysis.models import PackContext
 from l9_debt_lsp.analysis.null_sdk import (
     UnavailableAnalysisSession,
 )
+from l9_debt_lsp.analysis.pack_references import load_semgrep_references
 from l9_debt_lsp.analysis.runtime import (
     IncrementalAnalysisRuntime,
 )
@@ -31,6 +32,7 @@ def load_active_pack_context(
     pointer = manager.load_active()
     if pointer is None:
         raise RuntimeError("no active defense pack is configured")
+    references = load_semgrep_references(paths.packs / pointer.pack_id, pointer.pack_id)
     return PackContext(
         pack_id=pointer.pack_id,
         pack_version=pointer.pack_version,
@@ -38,6 +40,9 @@ def load_active_pack_context(
         compiler_version=pointer.compiler_version,
         taxonomy_version=pointer.taxonomy_version,
         sdk_contract_version=pointer.sdk_contract_version,
+        semgrep_references=references.references,
+        reference_limitations=references.limitations,
+        other_rule_kinds=references.other_rule_kinds,
     )
 
 

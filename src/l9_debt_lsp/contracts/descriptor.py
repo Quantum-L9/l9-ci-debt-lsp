@@ -8,6 +8,7 @@ SUPPORTED_RULE_KINDS = frozenset(
     {
         "ast_grep",
         "sdk_architecture_contract",
+        "semgrep_reference",
         "generated_invariant",
     }
 )

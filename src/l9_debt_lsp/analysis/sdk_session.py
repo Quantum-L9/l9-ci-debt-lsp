@@ -162,6 +162,36 @@ class SourceEvaluatorSession:
         self._max_workers = MAX_SDK_WORKERS
         self._worker_slots: asyncio.Semaphore | None = None
 
+    def _unconfirmed_references(
+        self, pack: PackContext, findings: tuple[dict[str, Any], ...]
+    ) -> list[str]:
+        """References to the evaluated profile this evaluation did not confirm.
+
+        The SDK's public API (``l9_ci.evaluation``, ADR 0026 decision 7) cannot
+        say which rules a profile packages, and the LSP reads no other SDK
+        module. A reference is therefore confirmed executed only by a finding
+        of this evaluation carrying both its canonical and its provider rule
+        id. Without one, a rule the profile does not package, or packages
+        under another canonical id, would read exactly like a clean document,
+        so it is named instead (fail closed).
+        """
+        observed = {
+            (str(item.get("canonical_rule_id")), str(item.get("provider_rule_id")))
+            for item in findings
+        }
+        return [
+            f"Defense rule {reference.canonical_rule_id} "
+            f"({reference.candidate_id}) in pack {pack.pack_id} "
+            f"{pack.pack_version}: no finding confirmed that SDK profile "
+            f"{self._ruleset} runs rule {reference.provider_rule_id} as "
+            f"{reference.canonical_rule_id}, and the SDK's public API cannot "
+            "confirm it; it was not evaluated as clean."
+            for reference in pack.semgrep_references
+            if reference.ruleset == self._ruleset
+            and (reference.canonical_rule_id, reference.provider_rule_id)
+            not in observed
+        ]
+
     async def open_workspace(self, *, workspace_id: str, pack: PackContext) -> None:
         self._packs[workspace_id] = pack
 
@@ -255,6 +285,7 @@ class SourceEvaluatorSession:
                     f"SDK source evaluation refused {path}.",
                     "No complete analysis was performed.",
                     *pack_limitations,
+                    *self._unconfirmed_references(pack, ()),
                 ),
                 complete=False,
             )
@@ -275,6 +306,7 @@ class SourceEvaluatorSession:
         ]
         limitations.extend(projection.limitations)
         limitations.extend(pack_limitations)
+        limitations.extend(self._unconfirmed_references(pack, projection.findings))
         if not complete and not limitations:
             limitations.append("SDK reported incomplete analysis without details.")
         return SDKAnalysisResult(
@@ -351,22 +383,58 @@ class SourceEvaluatorSession:
             # failure is not raised; it arrives as complete=False (ADR 0026).
             return None
 
-    @staticmethod
-    def _pack_limitations(pack: PackContext) -> tuple[str, ...]:
+    def _pack_limitations(self, pack: PackContext) -> tuple[str, ...]:
         """Why the active pack is not passed to the SDK; never a failure.
 
-        Under operator decision D14 (pending) no pack is executed, so every
-        evaluation names D14 whatever the pack_id form. The profile findings
-        are returned either way (ADR 0026 decision 2a).
+        Under operator decision D14 (pending) no pack is passed to the SDK, so
+        an evaluation names D14 whatever the pack_id form, unless every rule
+        of the pack is a ``semgrep_reference`` (below), which D14 does not
+        stop. The profile findings are returned either way (ADR 0026 decision
+        2a).
+
+        A ``semgrep_reference`` rule needs no PackRuleset: it names a rule the
+        SDK already packages and the profile that runs it, so it executes in
+        the profile evaluation and its findings are matched by canonical rule
+        id. A reference to a profile other than the one this session evaluates
+        is not executed here and is named, never treated as clean; so is any
+        reference the pack loader could not use.
         """
+        limitations = list(pack.reference_limitations)
+        for reference in pack.semgrep_references:
+            if reference.ruleset != self._ruleset:
+                limitations.append(
+                    f"Defense rule {reference.canonical_rule_id} "
+                    f"({reference.candidate_id}) in pack {pack.pack_id} "
+                    f"{pack.pack_version} references SDK profile "
+                    f"{reference.ruleset}, but this session evaluates "
+                    f"{self._ruleset}; it was not evaluated."
+                )
+        reference_rules = bool(pack.semgrep_references or pack.reference_limitations)
+        if reference_rules:
+            # A semgrep_reference needs no PackRuleset, so D14 (pack identity)
+            # does not stop it: each reference is evaluated by the profile or
+            # named above, or by _unconfirmed_references, as not evaluated.
+            # Only the pack's other rules are stopped, and they are what is
+            # named; the pack as a whole is not "not executable".
+            if pack.other_rule_kinds:
+                limitations.insert(
+                    0,
+                    f"Active pack {pack.pack_id}: its "
+                    f"{', '.join(pack.other_rule_kinds)} rules were not "
+                    "evaluated (D14, pack identity not accepted by the SDK); "
+                    "only its semgrep_reference rules ran, through the "
+                    "packaged SDK profile.",
+                )
+            return tuple(limitations)
         d14 = (
             f"Active pack {pack.pack_id} not executable: pack identity "
             "incompatible, D14; only the packaged SDK profile was evaluated."
         )
+        limitations.insert(0, d14)
         if not _PACK_RULESET_ID.fullmatch(pack.pack_id):
-            return (d14,)
-        # The id fits the SDK PackRuleset form, but the LSP's defense-pack
-        # consumer contract admits rule kinds ast_grep,
-        # sdk_architecture_contract and generated_invariant, none of which is
-        # a Semgrep rule, so no installed pack can supply a PackRuleset.
-        return (d14, f"Active pack {pack.pack_id} has no Semgrep-kind rules.")
+            return tuple(limitations)
+        # The id fits the SDK PackRuleset form, but no consumer rule kind is a
+        # Semgrep rule body (a semgrep_reference names a packaged rule and
+        # carries no body), so no installed pack can supply a PackRuleset.
+        limitations.append(f"Active pack {pack.pack_id} has no Semgrep-kind rules.")
+        return tuple(limitations)
