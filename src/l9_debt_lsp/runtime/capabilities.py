@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from l9_debt_lsp.analysis.sdk_session import EvaluatorProbe, probe_source_evaluator
+from l9_debt_lsp.runtime.scanner import Which, semgrep_missing_limitation
 
 SDK_FINDING_INACTIVE = {
     "contract": "l9.sdk-finding/v1",
@@ -43,9 +44,14 @@ SDK_ACTIVE_LIMITATIONS = (
 )
 
 
-def phase_capabilities(probe: EvaluatorProbe | None = None) -> dict[str, Any]:
+def phase_capabilities(
+    probe: EvaluatorProbe | None = None,
+    *,
+    which: Which | None = None,
+) -> dict[str, Any]:
     probe = probe if probe is not None else probe_source_evaluator()
     sdk_active = probe.available
+    semgrep_missing = semgrep_missing_limitation(which)
     return {
         "schema_version": "l9.lsp-server-capabilities/v1",
         "phase": "LSP-P5",
@@ -131,6 +137,7 @@ def phase_capabilities(probe: EvaluatorProbe | None = None) -> dict[str, Any]:
         },
         "limitations": [
             *(SDK_ACTIVE_LIMITATIONS if sdk_active else SDK_INACTIVE_LIMITATIONS),
+            *([semgrep_missing] if semgrep_missing is not None else []),
             (
                 "Telemetry delivery requires explicit policy and an allowlisted "
                 "HTTPS endpoint."
