@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import threading
+from dataclasses import replace
 from collections.abc import Callable, Coroutine
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
@@ -199,6 +200,16 @@ def effectiveness_telemetry() -> EffectivenessTelemetry:
     return _effectiveness
 
 
+# Errors a malformed installed or activated pack can raise while it is read.
+UNREADABLE_PACK_STATE: tuple[type[Exception], ...] = (
+    OSError,
+    ValueError,
+    KeyError,
+    IndexError,
+    TypeError,
+)
+
+
 def bootstrap_pack() -> PackContext:
     return PackContext(
         pack_id="pack_" + "0" * 64,
@@ -223,7 +234,20 @@ def resolve_pack_context() -> PackContext:
             schema_root=SCHEMA_ROOT,
         )
     except RuntimeError:
+        # No active pack (or a pack error the activation layer names).
         return bootstrap_pack()
+    except UNREADABLE_PACK_STATE as error:
+        # Malformed post-activation state (a corrupt pointer or pack member)
+        # must neither crash the document handler nor read as a configured,
+        # clean pack: the placeholder serves, and every evaluation says why.
+        return replace(
+            bootstrap_pack(),
+            reference_limitations=(
+                "The active defense pack could not be loaded "
+                f"({type(error).__name__}: {error}); no defense rule was "
+                "evaluated.",
+            ),
+        )
 
 
 def configured_active_pack_id() -> str | None:
@@ -232,7 +256,7 @@ def configured_active_pack_id() -> str | None:
             paths=state_paths,
             schema_root=SCHEMA_ROOT,
         ).pack_id
-    except RuntimeError:
+    except (RuntimeError, *UNREADABLE_PACK_STATE):
         return None
 
 
