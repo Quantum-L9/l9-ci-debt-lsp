@@ -79,9 +79,7 @@ def test_a_malformed_reference_row_is_a_limitation(
 def test_a_row_without_identity_is_named_by_placeholder(tmp_path: Path) -> None:
     paths, pack_id = install_and_activate(tmp_path / "state", tmp_path)
     _rewrite_rule(paths, pack_id, canonical_rule_id=None)
-    (limitation,) = load_semgrep_references(
-        paths.packs / pack_id, pack_id
-    ).limitations
+    (limitation,) = load_semgrep_references(paths.packs / pack_id, pack_id).limitations
     assert f"Defense rule <unnamed> ({CANDIDATE_ID})" in limitation
 
 
@@ -90,9 +88,7 @@ def test_a_malformed_defense_pack_document_is_a_limitation(
     tmp_path: Path, document: str
 ) -> None:
     paths, pack_id = install_and_activate(tmp_path / "state", tmp_path)
-    (paths.packs / pack_id / "defense-pack.json").write_text(
-        document, encoding="utf-8"
-    )
+    (paths.packs / pack_id / "defense-pack.json").write_text(document, encoding="utf-8")
     references = load_semgrep_references(paths.packs / pack_id, pack_id)
     assert references.references == ()
     (limitation,) = references.limitations

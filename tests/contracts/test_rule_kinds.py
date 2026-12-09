@@ -38,9 +38,7 @@ INTELLIGENCE_KINDS = (
 
 
 def _schema(name: str) -> dict[str, Any]:
-    document: dict[str, Any] = json.loads(
-        (SCHEMAS / name).read_text(encoding="utf-8")
-    )
+    document: dict[str, Any] = json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
     return document
 
 
