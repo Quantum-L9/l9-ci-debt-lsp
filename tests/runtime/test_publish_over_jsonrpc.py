@@ -190,15 +190,20 @@ FAKE_EVALUATION = textwrap.dedent(
 class LanguageClient:
     """Minimal stdio JSON-RPC client for one server process."""
 
-    def __init__(self, tmp_path: Path) -> None:
-        fake_root = tmp_path / "fake_sdk"
-        package = fake_root / "l9_ci"
-        package.mkdir(parents=True)
-        (package / "__init__.py").write_text("", encoding="utf-8")
-        (package / "evaluation.py").write_text(FAKE_EVALUATION, encoding="utf-8")
+    def __init__(self, tmp_path: Path, *, pythonpath: list[Path] | None = None) -> None:
+        """Serve from the checkout with the stand-in SDK, or, given
+        ``pythonpath``, from exactly those entries (an installed wheel) with
+        the interpreter's real ``l9_ci`` SDK and no stand-in."""
+        if pythonpath is None:
+            fake_root = tmp_path / "fake_sdk"
+            package = fake_root / "l9_ci"
+            package.mkdir(parents=True)
+            (package / "__init__.py").write_text("", encoding="utf-8")
+            (package / "evaluation.py").write_text(FAKE_EVALUATION, encoding="utf-8")
+            pythonpath = [fake_root, ROOT / "src"]
         env = {
             **os.environ,
-            "PYTHONPATH": os.pathsep.join([str(fake_root), str(ROOT / "src")]),
+            "PYTHONPATH": os.pathsep.join(str(entry) for entry in pythonpath),
             "L9_DEBT_LSP_STATE_ROOT": str(tmp_path / "state"),
         }
         self._process = subprocess.Popen(

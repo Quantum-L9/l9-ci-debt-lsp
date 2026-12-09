@@ -63,19 +63,28 @@ def _not_executable(rule: dict[str, Any], pack_id: str, reason: str) -> str:
 def _reference(
     pack_root: Path, rule: dict[str, Any]
 ) -> tuple[SemgrepReference | None, str | None]:
+    # The row's identity comes first: a row without it can never be matched
+    # to a reference document or attributed, so it is a limitation.
+    canonical_rule_id = _text(rule.get("canonical_rule_id"))
+    candidate_id = _text(rule.get("candidate_id"))
+    if not canonical_rule_id or not candidate_id:
+        return None, "the pack rule names no canonical_rule_id or candidate_id"
     source_path = _text(rule.get("source_path"))
     relative = PurePosixPath(source_path)
+    # "." and "./" normalise to no parts at all; a reference is always a file
+    # under rules/, so anything shorter than rules/<name> is refused.
     if (
         not source_path
         or relative.is_absolute()
         or ".." in relative.parts
+        or len(relative.parts) < 2
         or relative.parts[0] != "rules"
     ):
         return None, f"unsafe or missing source_path {source_path!r}"
     path = pack_root.joinpath(*relative.parts)
     try:
         content = path.read_bytes()
-    except OSError:
+    except (OSError, ValueError):  # ValueError: an embedded NUL in the path
         return None, f"reference document {source_path} is missing"
     if hashlib.sha256(content).hexdigest() != _text(rule.get("source_sha256")):
         return None, f"reference document {source_path} does not match its sha256"
@@ -89,8 +98,11 @@ def _reference(
         return None, f"reference document is not {REFERENCE_SCHEMA}"
     if document.get("evaluator") != REFERENCE_EVALUATOR:
         return None, f"reference evaluator is not {REFERENCE_EVALUATOR}"
-    for field in ("canonical_rule_id", "candidate_id"):
-        if document.get(field) != rule.get(field):
+    for field, expected in (
+        ("canonical_rule_id", canonical_rule_id),
+        ("candidate_id", candidate_id),
+    ):
+        if document.get(field) != expected:
             return None, f"reference {field} does not match the pack rule"
     provider_rule_id = _text(document.get("provider_rule_id"))
     ruleset = _text(document.get("ruleset"))
@@ -98,8 +110,8 @@ def _reference(
         return None, "reference names no provider rule or ruleset"
     return (
         SemgrepReference(
-            canonical_rule_id=_text(rule["canonical_rule_id"]),
-            candidate_id=_text(rule["candidate_id"]),
+            canonical_rule_id=canonical_rule_id,
+            candidate_id=candidate_id,
             provider_rule_id=provider_rule_id,
             ruleset=ruleset,
         ),
@@ -113,6 +125,8 @@ def load_semgrep_references(pack_root: Path, pack_id: str) -> PackReferences:
         defense_pack = json.loads(
             (pack_root / "defense-pack.json").read_text(encoding="utf-8")
         )
+        if not isinstance(defense_pack, dict):
+            raise TypeError("defense-pack.json is not an object")
         rules = defense_pack["rules"]
         if not isinstance(rules, list):
             raise TypeError("rules is not an array")

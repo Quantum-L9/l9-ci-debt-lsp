@@ -1,0 +1,50 @@
+{
+  "diagnostic": {
+    "code": "L9-PYTHON-BROAD-EXCEPT",
+    "message": "Bare or overly broad except clause swallows unrelated errors. Catch a specific exception type.",
+    "provider_rule_id": "l9.baseline.python.broad-except",
+    "range": {
+      "end": {
+        "character": 12,
+        "line": 4
+      },
+      "start": {
+        "character": 4,
+        "line": 1
+      }
+    },
+    "rule_pack_id": "pack_53f078bb5dbef22b1d609ae6ae2ef7fc3e1269486d23083cb54780fc454781d4",
+    "rule_pack_version": "2026.12.5",
+    "severity": 3,
+    "source": "l9-ci-debt"
+  },
+  "document": "def f():\n    try:\n        g()\n    except:\n        pass\n",
+  "installed_package": "<site>/l9_debt_lsp",
+  "pack": {
+    "pack_id": "pack_53f078bb5dbef22b1d609ae6ae2ef7fc3e1269486d23083cb54780fc454781d4",
+    "pack_version": "2026.12.5",
+    "rule": {
+      "candidate_id": "candidate_7777777777777777777777777777777777777777777777777777777777777777",
+      "canonical_rule_id": "L9-PYTHON-BROAD-EXCEPT",
+      "kind": "semgrep_reference"
+    },
+    "signed": "Ed25519, admitted by the trust registry"
+  },
+  "python": "3.13.18",
+  "recorded_at": "2026-12-09T06:01:35+00:00",
+  "schema": "l9.lsp-editor-prevention-witness/v1",
+  "sdk": {
+    "distribution": "l9-ci",
+    "version": "2.1.0"
+  },
+  "semgrep": "1.186.0",
+  "session": [
+    "initialize",
+    "initialized",
+    "textDocument/didOpen"
+  ],
+  "wheel": {
+    "name": "l9_ci_debt_lsp-1.0.0-py3-none-any.whl",
+    "sha256": "877224018583825ef1d8a02f1363437a13bd4c15c51ef446b15fedae815b550f"
+  }
+}
