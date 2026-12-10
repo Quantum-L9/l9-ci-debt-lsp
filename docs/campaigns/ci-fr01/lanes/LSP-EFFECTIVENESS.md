@@ -32,9 +32,9 @@ No new feature, no architectural change, and no write to `Quantum-L9/.github`.
 
 | # | Hop | Command / code | Endpoint / credential name | Runs it | State |
 |---|---|---|---|---|---|
-| 0 | Consent | `policy/org-default.telemetry-policy.json:1-12` (`user_opt_in`, `granted`, `quantum-l9-core`, 30 days); `l9-ci-debt-lsp telemetry-policy-apply --source` (`src/l9_debt_lsp/cli.py:85,174`); validation `telemetry/policy.py:77-118` (HTTPS, allowlisted endpoint) | — | installation owner | present |
+| 0 | Consent | `policy/org-default.telemetry-policy.json:1-12` (`user_opt_in`, `granted`, `quantum-l9-core`, 30 days); `l9-debt-lsp-contracts telemetry-policy-apply --source` (`src/l9_debt_lsp/cli.py:85,174`); validation `telemetry/policy.py:77-118` (HTTPS, allowlisted endpoint) | — | installation owner | present |
 | 1 | Emit | `server.py:116-161` spools one `diagnostic_shown` per published diagnostic, consent read per event; fields `runtime/telemetry_service.py:30-48`; privacy gate `telemetry/privacy.py:483-507` | spool `<state-root>/telemetry/events` (`telemetry/paths.py`) | LSP process | present |
-| 2 | Deliver | `l9-ci-debt-lsp telemetry-deliver` (`cli.py:82,207`) → `telemetry/transport.py:42-115`, gzip NDJSON | `https://feedback.quantumaipartners.com/api/v1/events`; bearer env `L9_TELEMETRY_AUTH_TOKEN` (`telemetry/service.py:85`) | installation owner | endpoint live; token held by operator |
+| 2 | Deliver | `l9-debt-lsp-contracts telemetry-deliver` (`cli.py:82,207`) → `telemetry/transport.py:42-115`, gzip NDJSON | `https://feedback.quantumaipartners.com/api/v1/events`; bearer env `L9_TELEMETRY_AUTH_TOKEN` (`telemetry/service.py:85`) | installation owner | endpoint live; token held by operator |
 | 3 | Ingress | Intelligence `serve-feedback-ingress` (`cli.py:192,623-668`); batch path `ingestion/http_ingress.py:183-184,280-370`; projection `ingestion/lsp_telemetry.py:101-132` | server env `L9_INTELLIGENCE_INGRESS_TOKEN` (`cli.py:626`), same value as hop 2 | C1 service `l9-intelligence-ingress` | deployed `0a0a740f` |
 | 4 | Readback | `l9-intelligence verify-store --storage-root /srv/l9-intelligence/corpus` (`cli.py:231,672`; `ingestion/verify.py:14`) | — | operator, C1 | C1 only |
 | 5 | Materialize | `l9-intelligence materialize-outcomes <events> --corpus-root --store-root --pack` (`cli.py:517,789`); outcome types `effectiveness/outcomes.py:83-86`; pack/rule resolution `outcomes.py:316-333`, pack id recomputed `outcomes.py:107-122` | — | operator, C1 | needs a published pack |
@@ -116,20 +116,21 @@ container.
 
 ```bash
 # 1. Pilot installation (installed wheel, published pack, consent)
-#    install the l9-ci-debt-lsp wheel (release asset or main build) into a venv
-l9-ci-debt-lsp telemetry-policy-apply --source policy/org-default.telemetry-policy.json
+#    install the l9-ci-debt-lsp wheel built from main into a venv; its CLI is
+#    l9-debt-lsp-contracts and its server l9-debt-lsp (pyproject.toml:47-49)
+l9-debt-lsp-contracts telemetry-policy-apply --source policy/org-default.telemetry-policy.json
 # trust registry: <state-root>/trust/trusted-keys.json (LEARNED-RULE-E2E runbook §5)
-l9-ci-debt-lsp install-pack --manifest publication-manifest.json --archive <archive>
-l9-ci-debt-lsp activate-pack --pack-id <pack_id>
-l9-ci-debt-lsp verify-installed-pack --pack-id <pack_id>
+l9-debt-lsp-contracts install-pack --manifest publication-manifest.json --archive <archive>
+l9-debt-lsp-contracts activate-pack --pack-id <pack_id>
+l9-debt-lsp-contracts verify-installed-pack --pack-id <pack_id>
 # open a .py file with a bare `except:` in the editor, then keep a copy of the
 # spooled events for hop 5 (delivery acknowledges and removes them):
 find "<state-root>/telemetry/events" -type f -name 'event_*.json' -exec jq -c . {} + > lsp-events.ndjson
 
 # 2. Deliver (token from Infisical; never on the command line or in chat)
 test -n "$L9_TELEMETRY_AUTH_TOKEN" || { echo "token missing: do not deliver"; exit 1; }
-l9-ci-debt-lsp telemetry-deliver              # expect last_delivery_status succeeded:2xx
-l9-ci-debt-lsp telemetry-health               # queued 0, dead_letter 0
+l9-debt-lsp-contracts telemetry-deliver              # expect last_delivery_status succeeded:2xx
+l9-debt-lsp-contracts telemetry-health               # queued 0, dead_letter 0
 
 # 3. On C1, as l9intel (deployed install only)
 OUT=/srv/l9-intelligence/work/lsp-effectiveness-$(date -u +%Y%m%dT%H%M%SZ)
