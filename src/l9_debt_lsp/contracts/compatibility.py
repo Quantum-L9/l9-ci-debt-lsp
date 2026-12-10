@@ -3,17 +3,14 @@ from __future__ import annotations
 import platform
 from typing import Any
 
+from .descriptor import SUPPORTED_RULE_KINDS
 from .models import CompatibilityResult, PackDescriptor
 
 ACCEPTED_PROTOCOLS = frozenset({"l9.debt-defense/v1"})
 ACCEPTED_SDK_CONTRACTS = frozenset({"l9.integration-contract/v1"})
-ACCEPTED_RULE_KINDS = frozenset(
-    {
-        "ast_grep",
-        "sdk_architecture_contract",
-        "generated_invariant",
-    }
-)
+# One owner for the consumer's rule kinds: the descriptor's set, which the
+# rule-kind enums of the LSP schemas must equal (tests/contracts).
+ACCEPTED_RULE_KINDS = SUPPORTED_RULE_KINDS
 
 
 def current_platform() -> str:
