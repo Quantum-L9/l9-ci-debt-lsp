@@ -42,7 +42,7 @@ dev = [
   # runs without --install-types and never fetches a stub at check time.
   # Exact pins, because repo-setup installs with pip, which does not read uv.lock.
   "types-jsonschema==4.26.0.20261006",
-  "types-Pygments==2.21.0.20261122"
+  "types-pygments==2.21.0.20261122"
 ]
 [project.scripts]
 l9-debt-lsp = "l9_debt_lsp.server:main"
