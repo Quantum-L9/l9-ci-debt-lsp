@@ -26,7 +26,10 @@ The LSP does not own:
 ## Phase status
 The repository is at **v1.0.0**: every phase of the LSP architectural roadmap
 (LSP-P0 through LSP-P5) is implemented. See `ROADMAP.md` for per-phase detail
-and `VALIDATION_REPORT.json` for the integrated-phase record.
+and `VALIDATION_REPORT.json` for the integrated-phase record. That report is a
+historical record of the v1.0.0 integration on 2026-07-18 (72 tests at the
+time); it is not regenerated, and current validation status is the CI of the
+commit you are reading.
 Available:
 - defense-pack descriptor projection and compatibility evaluation
 - architecture enforcement
@@ -142,8 +145,10 @@ The runtime guarantees:
 * dependency invalidation remains bounded;
 * active-pack changes invalidate older work.
 
-The default SDK adapter is fail-closed. Until a concrete public SDK binding is
-configured, evaluations return incomplete with an explicit limitation.
+The SDK adapter is bound to the SDK's public source evaluator
+(`l9_ci.evaluation`, ADR 0026; #96) and is fail-closed: where that evaluator is
+not installed or not compatible (for example on Python 3.11) or Semgrep is
+absent, evaluations return incomplete with an explicit limitation.
 ## Canonical diagnostic publication
 LSP-P3 projects canonical SDK findings into editor diagnostics:
 ```text
@@ -242,7 +247,8 @@ Permitted event classes include:
 * diagnostic shown and dismissed
 * false-positive disposition
 * quick-fix offered, applied, rejected, and outcome
-* rule outcome
+* rule outcome (permitted by the event schema, but no code path emits it, so the
+  server does not advertise the `rule_outcomes` capability)
 * latency bucket
 * pack activation and rollback
 

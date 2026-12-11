@@ -71,6 +71,7 @@ Status: Implemented
 - diagnostic dispositions
 - false-positive dispositions
 - quick-fix outcomes
-- evaluation outcomes
+- evaluation outcomes: the `rule_outcome` event class is defined, but no code
+  path emits it, so the `rule_outcomes` capability is not advertised
 - latency metrics
 - canonical outcome events
