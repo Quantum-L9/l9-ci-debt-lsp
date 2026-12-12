@@ -59,6 +59,10 @@ TREE_COPY_IGNORED = shutil.ignore_patterns(
     ".git",
     ".venv",
     ".l9",
+    # Governance wiring links in a wired worktree (agent_worktree_start.sh);
+    # copytree follows them into another tree's files, which CI never has.
+    ".cursor",
+    ".cursor-commands",
     "__pycache__",
     "*.egg-info",
     ".mypy_cache",
