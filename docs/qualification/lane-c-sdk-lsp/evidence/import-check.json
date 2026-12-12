@@ -1,0 +1,10 @@
+{
+  "evaluate_source": "l9_ci.evaluation.source.evaluate_source",
+  "evaluate_source_file": "/tmp/claude-0/s/894204357641/scratchpad/laneC/lspvenv/lib/python3.12/site-packages/l9_ci/evaluation/source.py",
+  "l9-ci": "2.1.1",
+  "l9-ci-debt-lsp": "1.0.0",
+  "protocol": "l9.source-evaluation",
+  "python": "3.12.3",
+  "schema_version": "1.0.0",
+  "signature": "(path: 'str', content: 'str', ruleset: 'str', *, pack: 'PackRuleset | None' = None, timeout_seconds: 'int' = 30, output_size_limit_bytes: 'int' = 10000000) -> 'SourceEvaluation'"
+}

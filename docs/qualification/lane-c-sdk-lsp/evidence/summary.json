@@ -1,0 +1,192 @@
+{
+  "health": {
+    "active_pack_id": null,
+    "limitations": [
+      "No active defense pack is configured."
+    ],
+    "open_document_count": 3,
+    "queued_evaluation_count": 0,
+    "running_evaluation_count": 0,
+    "schema_version": "l9.runtime-health/v1",
+    "status": "degraded",
+    "workspace_count": 1
+  },
+  "initialize_server_info": {
+    "name": "l9-ci-debt-lsp",
+    "version": "1.0.0"
+  },
+  "publications": [
+    {
+      "diagnostics": [
+        {
+          "code": "l9.analysis.incomplete",
+          "line": 1,
+          "message": "L9 analysis is incomplete. Active pack pack_0000000000000000000000000000000000000000000000000000000000000000 not executable: pack identity incompatible, D14; only the packaged SDK profile was evaluated.",
+          "severity": 2
+        },
+        {
+          "code": "L9-PYTHON-HARDCODED-CREDENTIAL",
+          "line": 5,
+          "message": "Hardcoded credential-looking assignment detected. Load secrets from environment or a secret manager instead.",
+          "severity": 2
+        },
+        {
+          "code": "L9-PYTHON-BROAD-EXCEPT",
+          "line": 9,
+          "message": "Bare or overly broad except clause swallows unrelated errors. Catch a specific exception type.",
+          "severity": 3
+        },
+        {
+          "code": "L9-PYTHON-SUBPROCESS-SHELL-TRUE",
+          "line": 10,
+          "message": "subprocess call with shell=True is forbidden; pass a command list without a shell.",
+          "severity": 2
+        }
+      ],
+      "file": "service.py",
+      "version": null
+    },
+    {
+      "diagnostics": [
+        {
+          "code": "l9.analysis.incomplete",
+          "line": 1,
+          "message": "L9 analysis is incomplete. Active pack pack_0000000000000000000000000000000000000000000000000000000000000000 not executable: pack identity incompatible, D14; only the packaged SDK profile was evaluated.",
+          "severity": 2
+        },
+        {
+          "code": "L9-PYTHON-HARDCODED-CREDENTIAL",
+          "line": 5,
+          "message": "Hardcoded credential-looking assignment detected. Load secrets from environment or a secret manager instead.",
+          "severity": 2
+        },
+        {
+          "code": "L9-PYTHON-SUBPROCESS-SHELL-TRUE",
+          "line": 10,
+          "message": "subprocess call with shell=True is forbidden; pass a command list without a shell.",
+          "severity": 2
+        }
+      ],
+      "file": "service.py",
+      "version": null
+    },
+    {
+      "diagnostics": [
+        {
+          "code": "l9.analysis.incomplete",
+          "line": 1,
+          "message": "L9 analysis is incomplete. Active pack pack_0000000000000000000000000000000000000000000000000000000000000000 not executable: pack identity incompatible, D14; only the packaged SDK profile was evaluated. No complete analysis was performed. SDK source evaluation refused workflow.yml.",
+          "severity": 2
+        }
+      ],
+      "file": "workflow.yml",
+      "version": null
+    },
+    {
+      "diagnostics": [
+        {
+          "code": "l9.analysis.incomplete",
+          "line": 1,
+          "message": "L9 analysis is incomplete. Active pack pack_0000000000000000000000000000000000000000000000000000000000000000 not executable: pack identity incompatible, D14; only the packaged SDK profile was evaluated. No complete analysis was performed. SDK source evaluation refused pyproject.toml.",
+          "severity": 2
+        }
+      ],
+      "file": "pyproject.toml",
+      "version": null
+    }
+  ],
+  "server_capabilities": {
+    "capabilities": {
+      "absolute_path_telemetry": false,
+      "analysis_session_protocol": true,
+      "arbitrary_command_execution": false,
+      "archive_checksum_verification": true,
+      "autonomous_multi_file_repair": false,
+      "bounded_code_actions": true,
+      "bounded_diagnostics": true,
+      "bounded_invalidation": true,
+      "bounded_telemetry_retention": true,
+      "cancellation": true,
+      "canonical_identity_preservation": true,
+      "code_action_preview": true,
+      "deterministic_ordering": true,
+      "developer_identity_telemetry": false,
+      "diagnostic_deduplication": true,
+      "diagnostic_dispositions": true,
+      "diagnostic_projection": true,
+      "document_overlays": true,
+      "document_version_binding": true,
+      "document_version_enforcement": true,
+      "durable_telemetry_spool": true,
+      "edit_conflict_detection": true,
+      "evidence_links": true,
+      "incomplete_analysis_diagnostics": true,
+      "latency_bucket_events": true,
+      "latency_measurement": true,
+      "local_only_telemetry": true,
+      "manifest_validation": true,
+      "offline_normal_analysis": true,
+      "organization_controlled_telemetry": true,
+      "pack_activation": true,
+      "pack_compatibility_evaluation": true,
+      "pack_descriptor_validation": true,
+      "pack_installation": true,
+      "previous_known_good": true,
+      "privacy_validation": true,
+      "protected_path_enforcement": true,
+      "quick_fix_outcomes": true,
+      "related_information": true,
+      "remediation_provenance": true,
+      "remediation_template_validation": true,
+      "retirement_rejection": true,
+      "rollback": true,
+      "rule_outcomes": false,
+      "safe_archive_extraction": true,
+      "sdk_finding_validation": true,
+      "signature_verification": true,
+      "single_document_workspace_edits": true,
+      "source_content_telemetry": false,
+      "stale_result_suppression": true,
+      "stale_safe_publication": true,
+      "startup_recovery": true,
+      "telemetry_batch_delivery": true,
+      "telemetry_data_deletion": true,
+      "telemetry_dead_letter": true,
+      "telemetry_health": true,
+      "telemetry_opt_in": true,
+      "telemetry_policy": true,
+      "telemetry_retry": true,
+      "workspace_sessions": true
+    },
+    "input_status": {
+      "active": [
+        {
+          "contract": "l9.debt-defense/v1",
+          "note": "Defense-pack consumption is the editor path in v0.1.",
+          "producer": "Quantum-L9/l9-ci-debt-intelligence"
+        },
+        {
+          "contract": "l9.sdk-finding/v1",
+          "note": "l9_ci.evaluation.evaluate_source (l9.source-evaluation v1) evaluates the exact document version; the LSP projects its l9.finding-bundle/v1 findings into l9.sdk-finding/v1.",
+          "producer": "Quantum-L9/l9-ci-sdk"
+        }
+      ],
+      "inactive": []
+    },
+    "limitations": [
+      "SDK source evaluation runs the packaged Semgrep profile only; defense pack rule kinds are not Semgrep rules and are not evaluated by the SDK.",
+      "One file is evaluated alone; cross-file dependencies are not analysed.",
+      "Telemetry delivery requires explicit policy and an allowlisted HTTPS endpoint.",
+      "Effectiveness aggregation and rule governance remain owned by Debt Intelligence."
+    ],
+    "phase": "LSP-P5",
+    "repository_status": "architecturally_complete",
+    "schema_version": "l9.lsp-server-capabilities/v1"
+  },
+  "server_exit": 0,
+  "text_document_sync": {
+    "change": 2,
+    "openClose": true,
+    "save": false
+  }
+}

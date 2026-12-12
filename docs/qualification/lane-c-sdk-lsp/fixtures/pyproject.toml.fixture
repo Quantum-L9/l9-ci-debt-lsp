@@ -1,0 +1,9 @@
+# Qualification fixture (LANE C): unbounded and VCS-branch dependency
+# specifiers, known supply-chain debt shapes in a TOML manifest.
+[project]
+name = "qualification-fixture"
+version = "0.0.0"
+dependencies = [
+  "requests",
+  "internal-lib @ git+https://example.invalid/internal-lib@main",
+]
