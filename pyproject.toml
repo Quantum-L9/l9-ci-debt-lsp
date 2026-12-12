@@ -20,7 +20,7 @@ dependencies = [
   # else/finally forms) and #180 (runtime dependencies as ranges).
   # The SDK requires Python >= 3.12; on an older interpreter it is not
   # installed and the LSP keeps its fail-closed UnavailableAnalysisSession.
-  "l9-ci @ git+https://github.com/Quantum-L9/l9-ci-sdk@v2.1.0 ; python_full_version >= '3.12'",
+  "l9-ci @ git+https://github.com/Quantum-L9/l9-ci-sdk@v2.1.1 ; python_full_version >= '3.12'",
   "jsonschema>=4.23,<5",
   "pyyaml>=6.0,<7",
   "pygls>=1.3,<2",
