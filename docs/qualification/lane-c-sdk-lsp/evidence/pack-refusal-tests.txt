@@ -1,0 +1,8 @@
+docs/qualification/lane-c-sdk-lsp/test_pack_refusal.py::test_control_a_trusted_unretired_pack_installs PASSED [ 14%]
+docs/qualification/lane-c-sdk-lsp/test_pack_refusal.py::test_a_pack_is_refused_when_no_key_is_trusted PASSED [ 28%]
+docs/qualification/lane-c-sdk-lsp/test_pack_refusal.py::test_a_pack_signed_by_an_untrusted_key_is_refused PASSED [ 42%]
+docs/qualification/lane-c-sdk-lsp/test_pack_refusal.py::test_a_pack_whose_signature_does_not_verify_is_refused PASSED [ 57%]
+docs/qualification/lane-c-sdk-lsp/test_pack_refusal.py::test_a_pack_with_no_signature_is_refused PASSED [ 71%]
+docs/qualification/lane-c-sdk-lsp/test_pack_refusal.py::test_a_retired_pack_is_refused_at_install PASSED [ 85%]
+docs/qualification/lane-c-sdk-lsp/test_pack_refusal.py::test_a_pack_retired_after_install_is_refused_at_activation PASSED [100%]
+============================== 7 passed in 1.05s ===============================

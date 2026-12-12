@@ -1,0 +1,12 @@
+"""Qualification fixture with known SDK baseline findings (LANE C)."""
+
+import subprocess
+
+DATABASE_PASSWORD = "changeme123"
+
+
+def run(command: str) -> str:
+    try:
+        return subprocess.check_output(command, shell=True, text=True)
+    except Exception as error:
+        return str(error)
