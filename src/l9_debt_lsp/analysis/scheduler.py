@@ -11,7 +11,6 @@ from l9_debt_lsp.packs.time import format_utc, utc_now
 from .cancellation import CancellationToken
 from .errors import (
     AnalysisCancelledError,
-    AnalysisTimeoutError,
     DocumentNotFoundError,
     StaleAnalysisResultError,
 )
@@ -212,12 +211,36 @@ class AnalysisScheduler:
                             latency_ms=latency_ms,
                             workspace_generation=generation,
                         )
-        except TimeoutError as error:
+        except TimeoutError:
             cancellation.cancel("timeout")
             latency_ms = (time.monotonic() - started) * 1000.0
-            raise AnalysisTimeoutError(
-                f"analysis exceeded {self._timeout_seconds:.3f}s"
-            ) from error
+            # A timed-out evaluation is a failed one, never a silent one: it is
+            # returned like any other failure, so the document is still
+            # published (as l9.analysis.incomplete) instead of getting no
+            # publication at all. Raising here escaped every caller and left
+            # the editor with nothing (LSP-TIMEOUT-PUBLISH).
+            message = f"analysis exceeded {self._timeout_seconds:.3f}s"
+            LOGGER.warning(
+                "analysis %s for document %s version %s timed out: %s",
+                request.request_id,
+                request.document_id,
+                request.document_version,
+                message,
+            )
+            return AnalysisResult(
+                request_id=request.request_id,
+                workspace_id=request.workspace_id,
+                workspace_generation=(request.workspace_generation),
+                document_id=request.document_id,
+                document_version=request.document_version,
+                active_pack_id=request.active_pack_id,
+                status="failed",
+                findings=(),
+                limitations=(message,),
+                latency_ms=latency_ms,
+                latency_class=classify_latency(latency_ms, timed_out=True),
+                completed_at=format_utc(utc_now()),
+            )
         except AnalysisCancelledError:
             latency_ms = (time.monotonic() - started) * 1000.0
             return AnalysisResult(
