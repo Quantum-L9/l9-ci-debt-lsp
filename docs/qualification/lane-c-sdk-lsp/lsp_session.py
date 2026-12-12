@@ -241,6 +241,7 @@ async def run(server_python: str, out: Path, path_prefix: str | None) -> int:
         # publication, if the server ever sent one, is in the transcript.
         await asyncio.sleep(10)
 
+        missing: list[str] = []
         for suffix, language in ((".yml", "yaml"), (".toml", "toml")):
             target = files[suffix]
             uri = target.as_uri()
@@ -259,7 +260,10 @@ async def run(server_python: str, out: Path, path_prefix: str | None) -> int:
             try:
                 await client.wait_for_publication(uri, mark)
             except TimeoutError:
-                pass
+                # Every opened document must be published, even one the SDK
+                # cannot evaluate (it reports l9.analysis.incomplete). A
+                # missing publication is recorded and fails the run below.
+                missing.append(target.name)
 
         health = await client.request("l9/health", {})
         capabilities = await client.request("l9/serverCapabilities", {})
@@ -296,11 +300,12 @@ async def run(server_python: str, out: Path, path_prefix: str | None) -> int:
             ],
             "health": health,
             "server_capabilities": capabilities,
+            "missing_publications": missing,
         }
         (out / "summary.json").write_text(
             json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
-    return 0
+    return 1 if missing else 0
 
 
 def main() -> int:
@@ -309,7 +314,17 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--path-prefix")
     args = parser.parse_args()
-    return asyncio.run(run(args.server_python, args.out, args.path_prefix))
+    # The server starts inside a temporary workspace, so make every
+    # caller-relative path absolute against the caller's directory first.
+    # absolute(), not resolve(): a venv's python is a symlink to the base
+    # interpreter, and following it would start the server outside the venv.
+    server_python = shutil.which(args.server_python)
+    if server_python is None:
+        parser.error(f"--server-python not found: {args.server_python}")
+    path_prefix = str(Path(args.path_prefix).absolute()) if args.path_prefix else None
+    return asyncio.run(
+        run(str(Path(server_python).absolute()), args.out.absolute(), path_prefix)
+    )
 
 
 if __name__ == "__main__":

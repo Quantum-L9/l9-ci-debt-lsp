@@ -47,16 +47,16 @@ no pack is installed.
 
 | t (s) | Direction | Message | Document, version | Codes published |
 |---|---|---|---|---|
-| 0.475 | → | didOpen | `service.py` v1 | |
-| 3.557 | ← | publishDiagnostics | `service.py` | incomplete, HARDCODED-CREDENTIAL, BROAD-EXCEPT, SUBPROCESS-SHELL-TRUE |
-| 3.557 | → | didChange | `service.py` v2 (credential removed) | |
-| 3.557 | → | didChange | `service.py` v3 (credential restored) | |
-| 3.557 | → | didChange | `service.py` v4 (broad except narrowed) | |
-| 7.476 | ← | publishDiagnostics | `service.py` | incomplete, HARDCODED-CREDENTIAL, SUBPROCESS-SHELL-TRUE |
-| 17.484 | → | didOpen | `workflow.yml` v1 | |
-| 17.486 | ← | publishDiagnostics | `workflow.yml` | incomplete |
-| 17.487 | → | didOpen | `pyproject.toml` v1 | |
-| 17.488 | ← | publishDiagnostics | `pyproject.toml` | incomplete |
+| 0.556 | → | didOpen | `service.py` v1 | |
+| 4.085 | ← | publishDiagnostics | `service.py` | incomplete, HARDCODED-CREDENTIAL, BROAD-EXCEPT, SUBPROCESS-SHELL-TRUE |
+| 4.085 | → | didChange | `service.py` v2 (credential removed) | |
+| 4.085 | → | didChange | `service.py` v3 (credential restored) | |
+| 4.085 | → | didChange | `service.py` v4 (broad except narrowed) | |
+| 8.597 | ← | publishDiagnostics | `service.py` | incomplete, HARDCODED-CREDENTIAL, SUBPROCESS-SHELL-TRUE |
+| 18.608 | → | didOpen | `workflow.yml` v1 | |
+| 18.611 | ← | publishDiagnostics | `workflow.yml` | incomplete |
+| 18.611 | → | didOpen | `pyproject.toml` v1 | |
+| 18.613 | ← | publishDiagnostics | `pyproject.toml` | incomplete |
 
 Stale-result suppression: three versions arrive in one burst and exactly one
 publication follows. Its content is version 4's alone: the credential is
