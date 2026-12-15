@@ -12,10 +12,12 @@ The chain asserted end to end:
 
     diagnostic (code, data.rule_pack_id / rule_pack_version / corpus_snapshot)
       -> installed pack identity (pack_id, version, signer key, archive digest)
-      -> pack rule (canonical_rule_id, candidate_id, lineage)
-      -> corpus record (record id in the snapshot's record index, its learning
-         observation's canonical rule and recurrence fingerprint, the snapshot
-         manifest's snapshot id)
+      -> pack rule (canonical_rule_id, candidate_id)
+      -> the corpus lineage the pack publishes for that rule (corpus_snapshot,
+         analysis_run, compilation_id, recurrence_fingerprint)
+
+The last hop, lineage -> corpus record, is asserted in l9-ci-debt-intelligence:
+this repository must not read Intelligence corpus internals (AGENTS.md).
 
 Trust is admitted only by a registry the test writes into its own temporary
 state root. A state with no registry, or with any other key, refuses the pack,
@@ -49,7 +51,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS = ROOT / "schemas" / "lsp"
 FIXTURE = ROOT / "tests" / "fixtures" / "packs" / "test-only-frozen"
 THIS_TEST = Path(__file__).resolve().relative_to(ROOT).as_posix()
-RULE_NAMESPACE = "l9.recurrence/v1:canonical-rule"
 
 
 def _other_public_key() -> str:
@@ -175,8 +176,6 @@ def test_the_fixture_is_the_recorded_pack() -> None:
         _sha256(FIXTURE / "publication-manifest.json")
         == pack["publication_manifest_sha256"]
     )
-    for name, digest in provenance["files"].items():
-        assert _sha256(FIXTURE / name) == digest, name
     manifest = _manifest()
     # Restoring the derived key id reproduces the manifest exactly as signed.
     assert (
@@ -272,10 +271,16 @@ def test_the_test_registry_admits_install_verify_and_activation(tmp_path: Path) 
     assert context.reference_limitations == ()
 
 
-# -- Provenance: pack -> rule -> corpus record --------------------------------
+# -- Provenance: pack -> rule -> published corpus lineage ---------------------
 
 
-def test_the_pack_rule_traces_to_the_corpus_record() -> None:
+def test_the_pack_rule_carries_its_published_corpus_lineage() -> None:
+    """Only the pack's own published fields; never Intelligence corpus internals.
+
+    Resolving this lineage to the corpus record is Intelligence's to prove
+    (AGENTS.md: agents must not read Intelligence corpus internals); its test
+    rebuilds this exact pack identity from its own pipeline.
+    """
     lineage = _provenance()["lineage"]
     defense_pack = _member("defense-pack.json")
     assert defense_pack["pack_id"] == _provenance()["pack"]["pack_id"]
@@ -293,40 +298,15 @@ def test_the_pack_rule_traces_to_the_corpus_record() -> None:
     reference = _member(rule["source_path"])
     assert reference["canonical_rule_id"] == rule["canonical_rule_id"]
     assert reference["candidate_id"] == rule["candidate_id"]
-
-    # The recurrence fingerprint is the canonical rule's, by Intelligence's key.
-    expected = hashlib.sha256(
-        f"{RULE_NAMESPACE}\0{rule['canonical_rule_id']}".encode()
-    ).hexdigest()
-    assert rule["lineage"]["recurrence_fingerprint"] == expected
-
-    # The snapshot the pack names is the one holding the record.
-    snapshot = _json(FIXTURE / "corpus" / "snapshot-manifest.json")
-    assert snapshot["snapshot_id"] == rule["lineage"]["corpus_snapshot"]
-    record_id = lineage["corpus_record"]
-    index = (FIXTURE / "corpus" / "record-ids.txt").read_text(encoding="utf-8").split()
-    assert record_id in index
-    assert snapshot["record_count"] == len(index)
-
-    # The record is the genuine SDK finding, and it observed this rule.
-    record = _json(FIXTURE / "corpus" / f"{record_id}.record.json")
-    assert record["record_id"] == record_id
-    assert (record["producer_id"], record["event_class"]) == (
-        "Quantum-L9/l9-ci-sdk",
-        "static_finding",
-    )
-    observations = _json(FIXTURE / "corpus" / f"{record_id}.observations.json")
-    matching = [
-        item
-        for item in observations
-        if item["canonical_rule_id"] == rule["canonical_rule_id"]
-        and item["recurrence_fingerprint"] == rule["lineage"]["recurrence_fingerprint"]
-    ]
-    assert matching
-    assert all(item["record_id"] == record_id for item in matching)
+    # The rule member's own lineage agrees with the pack row's.
+    assert reference["lineage"] == {
+        "source_snapshot_id": lineage["corpus_snapshot"],
+        "analysis_run_id": lineage["analysis_run"],
+        "recurrence_fingerprint": lineage["recurrence_fingerprint"],
+    }
 
 
-def test_the_diagnostic_traces_to_pack_rule_and_corpus_record(tmp_path: Path) -> None:
+def test_the_diagnostic_traces_to_pack_rule_and_lineage(tmp_path: Path) -> None:
     """The shipped server, over stdio, attributes its finding to the frozen pack."""
     provenance = _provenance()
     pack, lineage = provenance["pack"], provenance["lineage"]
@@ -353,17 +333,14 @@ def test_the_diagnostic_traces_to_pack_rule_and_corpus_record(tmp_path: Path) ->
     (rule,) = _member("defense-pack.json")["rules"]
     assert findings[0]["code"] == rule["canonical_rule_id"]
     assert data["provider_rule_id"] == _member(rule["source_path"])["provider_rule_id"]
-    # rule -> corpus record
+    # rule -> the corpus lineage the pack publishes for it
     assert data["corpus_snapshot"] == rule["lineage"]["corpus_snapshot"]
-    assert (
-        data["corpus_snapshot"]
-        == _json(FIXTURE / "corpus" / "snapshot-manifest.json")["snapshot_id"]
-    )
-    observations = _json(
-        FIXTURE / "corpus" / f"{lineage['corpus_record']}.observations.json"
-    )
-    assert any(
-        item["canonical_rule_id"] == findings[0]["code"]
-        and item["recurrence_fingerprint"] == rule["lineage"]["recurrence_fingerprint"]
-        for item in observations
-    )
+    assert rule["lineage"] == {
+        key: lineage[key]
+        for key in (
+            "corpus_snapshot",
+            "analysis_run",
+            "compilation_id",
+            "recurrence_fingerprint",
+        )
+    }

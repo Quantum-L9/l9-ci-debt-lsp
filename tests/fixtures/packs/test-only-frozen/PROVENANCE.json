@@ -35,14 +35,7 @@
     "candidate_id": "candidate_f6c73a6625bda678dd3ac8580aaaeb0678a457efd2ccd6b1b018c111e485f2c1",
     "canonical_rule_id": "L9-PYTHON-BROAD-EXCEPT",
     "recurrence_fingerprint": "8da555ff79785fa0e61e733819afd16c7110f0308a3b159ea0a7d52e73965cd6",
-    "recurrence_fingerprint_derivation": "sha256('l9.recurrence/v1:canonical-rule' NUL canonical_rule_id), l9_debt_intelligence/ingestion/learning.py",
     "corpus_record": "cr_1e75b9bffdb735d1983f5032f7a44738ab7bc98de4b729608508ef5a5bd3b4c4",
-    "corpus_record_source": "the SDK finding record (producer Quantum-L9/l9-ci-sdk, event_class static_finding) ingested from the genuine native-sdk-finding-bundle.json; its record, learning observations, the snapshot manifest and the record-id index are copied byte for byte under corpus/"
-  },
-  "files": {
-    "corpus/snapshot-manifest.json": "38a49dc03627f204788191cd05472d75ed0a2254f65963d56b62bc1cbc379d02",
-    "corpus/record-ids.txt": "76847c5fef839c8c888d985acda5e4f41b730bdb9103cee1b22372d939b37614",
-    "corpus/cr_1e75b9bffdb735d1983f5032f7a44738ab7bc98de4b729608508ef5a5bd3b4c4.record.json": "3e7368946fd22f47f25ed0bdfda176be1beb639974dfc71275755c469562690e",
-    "corpus/cr_1e75b9bffdb735d1983f5032f7a44738ab7bc98de4b729608508ef5a5bd3b4c4.observations.json": "061867a440e7eb9d4bb79d9957b97cce117facc48f2eec673ddef95b680db7b8"
+    "boundary": "These are the pack's published lineage fields and the record they resolve to. The LSP tests assert only the published fields (AGENTS.md: agents must not read Intelligence corpus internals). Resolving the lineage to the corpus record (snapshot membership, the record's learning observation, the fingerprint derivation) is asserted in Quantum-L9/l9-ci-debt-intelligence, which rebuilds this exact pack identity from its own pipeline."
   }
 }
