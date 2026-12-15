@@ -50,14 +50,15 @@
         "l9CiDebt.telemetry.enabled": {
           "type": "boolean",
           "default": false,
-          "description": "Enable minimized L9 telemetry after LSP-P5 is installed."
+          "description": "Enable minimized L9 telemetry: the client then reports applied L9 quick fixes and dismissed L9 diagnostics to the language server, which persists them only under its own granted consent policy."
         }
       }
     }
   },
   "scripts": {
     "compile": "tsc -p ./",
-    "check": "tsc -p ./ --noEmit"
+    "check": "tsc -p ./ --noEmit",
+    "test": "tsc -p ./ && node --test dist/telemetry.test.js"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"

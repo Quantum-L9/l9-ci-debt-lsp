@@ -12,8 +12,9 @@ authors = [
   { name = "Quantum-L9" }
 ]
 dependencies = [
-  # Public SDK source evaluator (l9_ci.evaluation, ADR 0026), pinned to SDK
-  # main 65bb58a4 (l9-ci 2.1.0): SDK-EVAL-IMPL (#161), #160 (a declared target
+  # Public SDK source evaluator (l9_ci.evaluation, ADR 0026), pinned to the
+  # released tag v2.2.0 (02f6c832; uv.lock), which includes, since 2.1.0:
+  # SDK-EVAL-IMPL (#161), #160 (a declared target
   # Semgrep did not scan is not COMPLETE coverage), #162 (process-local
   # reuse of the detected Semgrep version, about 2 s less per evaluation),
   # #178 (broad-except also flags bound, tuple, BaseException and
