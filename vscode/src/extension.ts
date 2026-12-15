@@ -5,7 +5,78 @@ import {
   ServerOptions,
   TransportKind,
 } from "vscode-languageclient/node";
+import {
+  Plain,
+  TELEMETRY_REQUEST,
+  diagnosticDismissedReport,
+  l9DiagnosticData,
+  quickFixAppliedReport,
+  quickFixProvenance,
+  telemetryEnabled,
+} from "./telemetry";
 let client: LanguageClient | undefined;
+const REPORT_APPLIED = "l9CiDebt.reportQuickFixApplied";
+const DISMISS = "l9CiDebt.dismissDiagnostic";
+// Report one effectiveness event through the server's existing
+// `l9/telemetry/report`, only when the user enabled telemetry. The server
+// still applies its own consent policy. Telemetry never blocks the editor, so
+// a failed report is dropped.
+async function report(payload: Plain): Promise<void> {
+  const enabled = vscode.workspace
+    .getConfiguration("l9CiDebt")
+    .get<boolean>("telemetry.enabled", false);
+  if (client === undefined || !telemetryEnabled(enabled)) {
+    return;
+  }
+  try {
+    await client.sendRequest(TELEMETRY_REQUEST, payload);
+  } catch {
+    // Dropped by design: telemetry must never block or fail an edit.
+  }
+}
+// VS Code applies a code action's edit first, then runs its command. Attaching
+// a report command to each L9 quick fix (the server's actions carry
+// `l9.code-action-data/v1` provenance and no command) therefore reports
+// `quick_fix_applied` exactly when the user applied it. A "dismiss" action is
+// offered for each L9 diagnostic in range; it edits nothing and only reports
+// `diagnostic_dismissed`.
+function withTelemetry(
+  actions: (vscode.Command | vscode.CodeAction)[] | null | undefined,
+  context: vscode.CodeActionContext,
+): (vscode.Command | vscode.CodeAction)[] | null | undefined {
+  const result = [...(actions ?? [])];
+  for (const action of result) {
+    if (!(action instanceof vscode.CodeAction) || action.command !== undefined) {
+      continue;
+    }
+    const provenance = quickFixProvenance(action);
+    if (provenance !== undefined) {
+      action.command = {
+        command: REPORT_APPLIED,
+        title: "Report L9 quick fix applied",
+        arguments: [provenance],
+      };
+    }
+  }
+  for (const diagnostic of context.diagnostics) {
+    const data = l9DiagnosticData(diagnostic);
+    if (data === undefined) {
+      continue;
+    }
+    const dismiss = new vscode.CodeAction(
+      `L9 CI Debt: dismiss ${String(diagnostic.code ?? "finding")}`,
+      vscode.CodeActionKind.QuickFix,
+    );
+    dismiss.diagnostics = [diagnostic];
+    dismiss.command = {
+      command: DISMISS,
+      title: "Dismiss L9 finding",
+      arguments: [data],
+    };
+    result.push(dismiss);
+  }
+  return result.length === 0 ? actions : result;
+}
 export async function activate(
   context: vscode.ExtensionContext,
 ): Promise<void> {
@@ -34,6 +105,13 @@ export async function activate(
     synchronize: {
       configurationSection: "l9CiDebt",
     },
+    middleware: {
+      provideCodeActions: async (document, range, codeContext, token, next) =>
+        withTelemetry(
+          await next(document, range, codeContext, token),
+          codeContext,
+        ),
+    },
   };
   client = new LanguageClient(
     "l9CiDebt",
@@ -42,6 +120,12 @@ export async function activate(
     clientOptions,
   );
   context.subscriptions.push(
+    vscode.commands.registerCommand(REPORT_APPLIED, async (provenance: Plain) => {
+      await report({ ...quickFixAppliedReport(provenance) });
+    }),
+    vscode.commands.registerCommand(DISMISS, async (data: Plain) => {
+      await report({ ...diagnosticDismissedReport(data) });
+    }),
     vscode.commands.registerCommand(
       "l9CiDebt.showServerCapabilities",
       async () => {
