@@ -24,6 +24,7 @@ and no tracked file outside this fixture and this test names the test key.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import subprocess
@@ -32,6 +33,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from l9_debt_lsp.packs.activation import ActivationManager
 from l9_debt_lsp.packs.errors import TrustError
@@ -47,8 +50,16 @@ SCHEMAS = ROOT / "schemas" / "lsp"
 FIXTURE = ROOT / "tests" / "fixtures" / "packs" / "test-only-frozen"
 THIS_TEST = Path(__file__).resolve().relative_to(ROOT).as_posix()
 RULE_NAMESPACE = "l9.recurrence/v1:canonical-rule"
-#: A well-formed Ed25519 public key that did not sign the frozen pack.
-OTHER_KEY = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
+
+
+def _other_public_key() -> str:
+    """A fresh Ed25519 public key that did not sign the frozen pack."""
+    raw = (
+        Ed25519PrivateKey.generate()
+        .public_key()
+        .public_bytes(Encoding.Raw, PublicFormat.Raw)
+    )
+    return base64.b64encode(raw).decode("ascii")
 
 
 def _json(path: Path) -> Any:
@@ -183,7 +194,7 @@ def test_a_state_with_no_trust_registry_refuses_the_pack(tmp_path: Path) -> None
 
 def test_a_registry_without_the_test_key_refuses_the_pack(tmp_path: Path) -> None:
     paths = StatePaths(tmp_path / "state")
-    _write_registry(paths, OTHER_KEY, "some other signer")
+    _write_registry(paths, _other_public_key(), "some other signer")
     with pytest.raises(TrustError, match="unknown signer key"):
         _install(paths)
     assert not any(paths.packs.iterdir())
