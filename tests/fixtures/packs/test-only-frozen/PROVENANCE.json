@@ -1,0 +1,47 @@
+{
+  "schema": "l9-debt-lsp.test-only-pack-provenance/v1",
+  "test_only": true,
+  "statement": "TEST-ONLY frozen defense pack. It proves the LSP's consumption mechanics (install, trust verification, activation, diagnostic provenance) against one recorded pack identity. It is NOT a real signed release: it was never published, dispatched or uploaded, publish-defense-pack.yml was not run or changed, and no production, organization or reserved key signed it. The real pack stays blocked on CICV-Q4.",
+  "authorization": "CTO ANSWER (CI-CONVERGENCE-2026-12-13, Builder E lane 2): option A, a test-only frozen pack, with conditions (1)-(5).",
+  "pack": {
+    "pack_id": "pack_969fc9d1609275eb4962f4d5cc0a766642d97d9b87fef256aeaaf6c3c3ca4cdb",
+    "pack_version": "0.1.0-testonly.1",
+    "test_only_marker": "the pack_version prerelease 'testonly'; the publication channel is a schema enum (experimental|shadow|stable), so 'experimental' is the least-trusted value available",
+    "archive": "l9-debt-defense-0.1.0-testonly.1-969fc9d16092.tar.gz",
+    "archive_sha256": "43a2c5b83cf607f005d9e77d8ffcf47932428c64fa5ad765b8814d84608d8943",
+    "publication_manifest": "publication-manifest.json",
+    "publication_manifest_sha256": "f8504570789ae91479c0daed39d34decdd4bee74c2d09a8359f03ef0fb0e793b",
+    "signer_key_id": "key_02b2ee382a52b5253fbb811c3f1466fbd69ed0bcaa91dd71512deae833dec6d0",
+    "public_key": "KXMW8lAnmQfRDo9CBgPUw8Dz/h6zs6gXqD0Slqcs4kg="
+  },
+  "signing_key": {
+    "kind": "TEST-ONLY Ed25519 key",
+    "origin": "generated in a temporary directory by l9_debt_intelligence.publication.crypto.generate_keypair for this fixture alone; never read from a secret store",
+    "private_key": "deleted with the temporary directory after the single signature; it exists nowhere, so nothing else can ever be signed with it",
+    "trusted_by": "only the trust registry this fixture's test writes into its own temporary state root; no shipped configuration, default trust list or production state includes it"
+  },
+  "built_by": {
+    "repository": "Quantum-L9/l9-ci-debt-intelligence",
+    "commit": "bd26ead",
+    "pipeline": "the Path A reference pipeline of tests/compilation/test_reference_pipeline.py with repair evidence: ingest tests/fixtures/producers/native-sdk-finding-bundle.json (genuine SDK finding bundle) and the test's ten repair records, build_snapshot, build_analytics, build_compilation (real l9-ci 2.3.0 and Semgrep 1.186.0), assemble_pack at version 0.1.0-testonly.1, sign_publication (channel experimental), verify_publication -> valid",
+    "sdk": "l9-ci 2.3.0",
+    "semgrep": "1.186.0"
+  },
+  "lineage": {
+    "corpus_snapshot": "cs_9c1b3f374e43da59def585c7ed44fac47edda10fc55a1187028dbe6425ec0ad3",
+    "analysis_run": "ar_b5b24c39bc1098fb6f6f3cb81f5055aa83abce37606e0fa5e32353e6202e07d2",
+    "compilation_id": "compile_57d78ad3d7629bb933eebf14a8c549905453d7c0b431fa2972c488d658907887",
+    "candidate_id": "candidate_f6c73a6625bda678dd3ac8580aaaeb0678a457efd2ccd6b1b018c111e485f2c1",
+    "canonical_rule_id": "L9-PYTHON-BROAD-EXCEPT",
+    "recurrence_fingerprint": "8da555ff79785fa0e61e733819afd16c7110f0308a3b159ea0a7d52e73965cd6",
+    "recurrence_fingerprint_derivation": "sha256('l9.recurrence/v1:canonical-rule' NUL canonical_rule_id), l9_debt_intelligence/ingestion/learning.py",
+    "corpus_record": "cr_1e75b9bffdb735d1983f5032f7a44738ab7bc98de4b729608508ef5a5bd3b4c4",
+    "corpus_record_source": "the SDK finding record (producer Quantum-L9/l9-ci-sdk, event_class static_finding) ingested from the genuine native-sdk-finding-bundle.json; its record, learning observations, the snapshot manifest and the record-id index are copied byte for byte under corpus/"
+  },
+  "files": {
+    "corpus/snapshot-manifest.json": "38a49dc03627f204788191cd05472d75ed0a2254f65963d56b62bc1cbc379d02",
+    "corpus/record-ids.txt": "76847c5fef839c8c888d985acda5e4f41b730bdb9103cee1b22372d939b37614",
+    "corpus/cr_1e75b9bffdb735d1983f5032f7a44738ab7bc98de4b729608508ef5a5bd3b4c4.record.json": "3e7368946fd22f47f25ed0bdfda176be1beb639974dfc71275755c469562690e",
+    "corpus/cr_1e75b9bffdb735d1983f5032f7a44738ab7bc98de4b729608508ef5a5bd3b4c4.observations.json": "061867a440e7eb9d4bb79d9957b97cce117facc48f2eec673ddef95b680db7b8"
+  }
+}
