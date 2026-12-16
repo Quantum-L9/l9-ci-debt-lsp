@@ -4,6 +4,46 @@ Notable changes to `l9-ci-debt-lsp`. The release engine reads the section that
 matches the version in `pyproject.toml`, so headings are versioned and dated
 exactly.
 
+## 1.1.0 - 2026-12-16
+
+Changes since 1.0.0, all backward compatible. No CLI is removed and no wire
+contract changes; the pack protocol and `l9.telemetry-event/v1` are unchanged.
+
+### Analysis
+
+- `AnalysisSession` is bound to the SDK's public source evaluator
+  (`l9_ci.evaluation`, SDK ADR 0026) (#96), and defense-pack rules with a
+  `semgrep_reference` are consumed through that SDK path (#101).
+- Fresh diagnostics are always published; a stale publication is logged, never
+  silent (#98). A timed-out evaluation is published as incomplete, never
+  dropped (#119).
+- The server honours the text-document sync kind it advertises (#102).
+- A missing Semgrep fails closed and is named (#105); malformed pack state fails
+  closed (#107).
+
+### Telemetry and editor
+
+- Attributed pack and diagnostic events are emitted under granted consent, and
+  `rule_outcomes` matches emission (#93). Consent gates every spooled event, and
+  `l9/telemetry/report` refuses without consent (#95).
+- The VS Code client reports applied quick fixes and dismissed diagnostics
+  (#122). Delivery remains off by default (ADR-LSP-021).
+
+### SDK binding and packaging
+
+- The `l9-ci` SDK edge is declared for Core convergence (#113) and bound to SDK
+  2.3.0 (#114, #117, #120, #123).
+- LSP schemas resolve outside the checkout (#92); `types-pygments` is declared
+  under its normalized name (#110).
+
+### Verification
+
+- A test-only frozen defense pack proves install, trust verification,
+  activation, refusal without the right key, and diagnostic-to-published-rule
+  lineage (#125). It is a test fixture, not a published pack.
+- mypy gates `repo-check`, pinned to Core's mypy (#100, #103). The copied
+  `l9-analysis.yml` caller pinned to an old Core is retired (#115).
+
 ## 1.0.0 - 2026-11-24
 
 First tagged release. The repository has carried version 1.0.0 since the LSP
