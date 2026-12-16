@@ -24,7 +24,7 @@ The LSP does not own:
 - policy promotion
 - autonomous repair
 ## Phase status
-The repository is at **v1.0.0**: every phase of the LSP architectural roadmap
+The repository is at **v1.1.0**: every phase of the LSP architectural roadmap
 (LSP-P0 through LSP-P5) is implemented. See `ROADMAP.md` for per-phase detail
 and `VALIDATION_REPORT.json` for the integrated-phase record. That report is a
 historical record of the v1.0.0 integration on 2026-07-18 (72 tests at the
