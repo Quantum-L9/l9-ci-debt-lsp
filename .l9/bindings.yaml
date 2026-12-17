@@ -1,7 +1,8 @@
 # Consumer edges this repository declares (l9.bindings/v1; schema owned by
 # Quantum-L9/l9-ci-core .l9/bindings.schema.json). Core's converge engine,
 # scheduled from Quantum-L9/l9-repo-template binding-schedule.yml, opens the
-# pull request that moves a drifted pin; nothing here merges by itself.
+# pull request that moves a drifted pin and merges it once
+# its gates pass (MC-A545: a library binding auto-merges by default).
 schema: l9.bindings/v1
 consumer: Quantum-L9/l9-ci-debt-lsp
 bindings:
@@ -19,5 +20,3 @@ bindings:
     lock: uv.lock
     package: l9-ci
     refresh: "uv add --raw --no-sync \"{package} @ git+https://github.com/Quantum-L9/l9-ci-sdk@v{version} ; python_version >= '3.12'\""
-    policy:
-      auto_merge: false
