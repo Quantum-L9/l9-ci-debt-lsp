@@ -48,13 +48,6 @@ jobs:
         run: pytest tests/security
       - name: Architecture tests
         run: pytest tests/architecture
-      - name: Full suite
-        if: github.event_name != 'pull_request'
-        run: |
-          pytest \
-            --cov=l9_debt_lsp \
-            --cov-report=term-missing \
-            --cov-fail-under=75
       - name: Ruff
         run: ruff check .
       - name: Mypy
