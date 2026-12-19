@@ -9,12 +9,37 @@ name: Editor Prevention Witness
 # piece named. This job provides its preconditions and sets
 # L9_LSP_EDITOR_WITNESS=required, so a missing precondition fails here instead
 # of skipping, and uploads the evidence record it writes.
+#
+# Default runs (pull_request, push) witness the pack the test constructs
+# itself. A manual dispatch may instead name a published defense pack release
+# of Quantum-L9/l9-ci-debt-intelligence (publish-defense-pack.yml: tag
+# defense-v<pack_version>, assets publication-manifest.json and the archive
+# the manifest names). That release carries no key asset: the manifest embeds
+# the signer's public key, and trusting a key because the manifest it signed
+# says so would admit any signer. The key to trust is therefore a dispatch
+# input, obtained out of band. Both inputs or neither.
 
 on:
   pull_request:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      defense_release_tag:
+        description: >-
+          Optional. Release tag of Quantum-L9/l9-ci-debt-intelligence to
+          witness, e.g. defense-v1.0.0. Empty runs the self-built pack.
+        type: string
+        required: false
+        default: ""
+      defense_pack_public_key:
+        description: >-
+          Required with defense_release_tag. The one Ed25519 public key to
+          trust: base64 of the 32 raw bytes (the manifest public_key form).
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -46,6 +71,54 @@ jobs:
           python -m venv "$RUNNER_TEMP/semgrep"
           "$RUNNER_TEMP/semgrep/bin/pip" install --quiet 'semgrep==1.186.0'
           echo "$RUNNER_TEMP/semgrep/bin" >> "$GITHUB_PATH"
+      - name: Published defense pack
+        if: ${{ inputs.defense_release_tag != '' || inputs.defense_pack_public_key != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.defense_release_tag }}
+          PUBLIC_KEY: ${{ inputs.defense_pack_public_key }}
+          PACK_REPOSITORY: Quantum-L9/l9-ci-debt-intelligence
+        run: |
+          set -euo pipefail
+          test -n "${RELEASE_TAG}" && test -n "${PUBLIC_KEY}" || {
+            echo "defense_release_tag and defense_pack_public_key go together" >&2
+            exit 1
+          }
+          [[ "${RELEASE_TAG}" =~ ^defense-v[0-9A-Za-z.+-]+$ ]] || {
+            echo "not a defense pack release tag: ${RELEASE_TAG}" >&2
+            exit 1
+          }
+          [[ "${PUBLIC_KEY}" =~ ^[A-Za-z0-9+/]{43}=$ ]] || {
+            echo "defense_pack_public_key is not a base64 32-byte key" >&2
+            exit 1
+          }
+          pack="${RUNNER_TEMP}/defense-pack"
+          mkdir -p "${pack}"
+          gh release download "${RELEASE_TAG}" \
+            --repo "${PACK_REPOSITORY}" \
+            --pattern publication-manifest.json \
+            --dir "${pack}"
+          # The archive is the asset the manifest names
+          # (l9-debt-defense-<version>-<pack id prefix>.tar.gz).
+          archive_name="$(
+            python -c 'import json, sys; print(json.load(open(sys.argv[1]))["archive_name"])' \
+              "${pack}/publication-manifest.json"
+          )"
+          [[ "${archive_name}" =~ ^l9-debt-defense-[0-9A-Za-z.+-]+\.tar\.gz$ ]] || {
+            echo "unexpected archive name in the manifest: ${archive_name}" >&2
+            exit 1
+          }
+          gh release download "${RELEASE_TAG}" \
+            --repo "${PACK_REPOSITORY}" \
+            --pattern "${archive_name}" \
+            --dir "${pack}"
+          test -f "${pack}/${archive_name}"
+          {
+            echo "L9_LSP_WITNESS_PACK_MANIFEST=${pack}/publication-manifest.json"
+            echo "L9_LSP_WITNESS_PACK_ARCHIVE=${pack}/${archive_name}"
+            echo "L9_LSP_WITNESS_PACK_PUBLIC_KEY=${PUBLIC_KEY}"
+            echo "L9_LSP_WITNESS_PACK_ORIGIN=${PACK_REPOSITORY} release ${RELEASE_TAG}"
+          } >> "${GITHUB_ENV}"
       - name: Witness
         env:
           L9_LSP_EDITOR_WITNESS: required
