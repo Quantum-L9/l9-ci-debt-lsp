@@ -29,8 +29,33 @@ a missing precondition FAILS instead, so the witness never silently skips in
 the job that is its evidence. Removal trigger for the skip: the phase
 workflows move to Python >= 3.12 with Semgrep installed.
 
+Pack source. By default the pack is the one this test constructs
+(``build_signed_pack``). With ``L9_LSP_WITNESS_PACK_MANIFEST``,
+``L9_LSP_WITNESS_PACK_ARCHIVE`` and ``L9_LSP_WITNESS_PACK_PUBLIC_KEY`` all set
+it is that external pack instead, trusted through that one key, and it must
+carry the rule under witness; a partial setting or a pack without the rule
+FAILS, it never skips or falls back (``tests/witness/pack_source.py``).
+
+Paired cases. The same four editor sessions run for either source: pack ON
+(installed and activated) and pack OFF (a state root with nothing activated,
+so the server serves its ``bootstrap_pack()`` placeholder), each on the bad
+source and on its corrected counterpart. What is required of them:
+
+- ON + bad: the rule's diagnostic, attributed to the pack;
+- ON + corrected: no diagnostic of the rule;
+- OFF + bad and OFF + corrected: no diagnostic attributed to the pack, and
+  none of the rule on the corrected source.
+
+Whether OFF + bad shows the rule's diagnostic at all is recorded, not assumed:
+the server evaluates the SDK's packaged profile whatever pack is active
+(``analysis/sdk_session.py`` ``_pack_limitations``, SDK ADR 0026 decision 2a),
+so for a ``semgrep_reference`` to a packaged rule the pack may change only the
+attribution. The record's ``pack_effect`` says which was observed, and each
+case records whether its analysis was reported complete.
+
 With ``L9_LSP_EDITOR_WITNESS_RECORD`` set, the run writes its evidence record
-(``l9.lsp-editor-prevention-witness/v1``) there.
+(``l9.lsp-editor-prevention-witness/v2``) there: the pack source, id, version
+and manifest digest, and all four outcomes.
 """
 
 from __future__ import annotations
@@ -59,6 +84,17 @@ from tests.analysis.test_semgrep_reference import (
     trust,
 )
 from tests.runtime.test_publish_over_jsonrpc import KNOWN_BAD, LanguageClient
+from tests.witness.pack_source import (
+    KNOWN_CORRECTED,
+    WitnessConfigurationError,
+    WitnessPack,
+    case_outcome,
+    external_request,
+    load_external_pack,
+    pack_effect,
+    pack_record,
+    self_built_pack,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED = os.environ.get("L9_LSP_EDITOR_WITNESS") == "required"
@@ -140,6 +176,41 @@ def _install_wheel(tmp_path: Path) -> tuple[Path, Path]:
     return wheel, site
 
 
+def _witness_pack(publication: Path) -> WitnessPack:
+    """The external pack the environment names, else the self-built one."""
+    try:
+        request = external_request(os.environ)
+        if request is not None:
+            return load_external_pack(request, CANONICAL_RULE_ID)
+    except WitnessConfigurationError as error:
+        pytest.fail(f"editor prevention witness pack: {error}")
+    manifest, archive, pack_id, public_key = build_signed_pack(publication)
+    return self_built_pack(
+        manifest=manifest,
+        archive=archive,
+        public_key=public_key,
+        pack_id=pack_id,
+        pack_version=VERSION,
+        canonical_rule_id=CANONICAL_RULE_ID,
+        candidate_id=CANDIDATE_ID,
+        provider_rule_id=PROVIDER_RULE_ID,
+    )
+
+
+def _session(base: Path, name: str, site: Path, text: str) -> list[dict[str, Any]]:
+    """One editor session against the installed server serving ``base/state``."""
+    workspace = base / f"workspace-{name}"
+    workspace.mkdir(parents=True)
+    uri = (workspace / "app.py").as_uri()
+    client = LanguageClient(base, pythonpath=[site])
+    try:
+        client.initialize(workspace)
+        client.open(uri, text)
+        return client.first_publication(uri)
+    finally:
+        client.close()
+
+
 def test_installed_wheel_flags_a_prevented_pattern_in_an_editor_session(
     tmp_path: Path, witness_host: None
 ) -> None:
@@ -154,20 +225,24 @@ def test_installed_wheel_flags_a_prevented_pattern_in_an_editor_session(
     assert not probe["package"].startswith(str(ROOT))
     assert "fake_sdk" not in probe["sdk"]
 
-    # 2. The installed CLI installs, activates and verifies the signed pack.
-    state = tmp_path / "state"
+    # 2. The installed CLI installs, activates and verifies the signed pack,
+    #    trusted through a registry holding its one key.
     publication = tmp_path / "publication"
     publication.mkdir()
-    manifest, archive, pack_id, public_key = build_signed_pack(publication)
-    trust(StatePaths(state), public_key)
+    pack = _witness_pack(publication)
+    pack_id = pack.pack_id
+    on = tmp_path / "pack-on"
+    off = tmp_path / "pack-off"
+    state = on / "state"
+    trust(StatePaths(state), pack.public_key)
     cli = [sys.executable, "-m", "l9_debt_lsp.cli", "--state-root", str(state)]
     _run(
         *cli,
         "install-pack",
         "--manifest",
-        str(manifest),
+        str(pack.manifest),
         "--archive",
-        str(archive),
+        str(pack.archive),
         env=env,
         cwd=empty,
     )
@@ -176,35 +251,62 @@ def test_installed_wheel_flags_a_prevented_pattern_in_an_editor_session(
     active = json.loads(_run(*cli, "active-pack", env=env, cwd=empty))
     assert active["pack_id"] == pack_id
 
-    # 3. An editor session against the installed server.
-    client = LanguageClient(tmp_path, pythonpath=[site])
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    uri = (workspace / "app.py").as_uri()
-    try:
-        client.initialize(workspace)
-        client.open(uri, KNOWN_BAD)
-        diagnostics = client.first_publication(uri)
-    finally:
-        client.close()
+    # 3. Four editor sessions against the installed server: pack ON / OFF by
+    #    bad / corrected source. OFF is a state root nothing was activated in.
+    assert KNOWN_CORRECTED != KNOWN_BAD
+    assert not (off / "state").exists()
+    published = {
+        "pack_on_bad": _session(on, "bad", site, KNOWN_BAD),
+        "pack_on_corrected": _session(on, "corrected", site, KNOWN_CORRECTED),
+        "pack_off_bad": _session(off, "bad", site, KNOWN_BAD),
+        "pack_off_corrected": _session(off, "corrected", site, KNOWN_CORRECTED),
+    }
+    cases = {
+        name: case_outcome(
+            diagnostics, canonical_rule_id=CANONICAL_RULE_ID, pack_id=pack_id
+        )
+        for name, diagnostics in published.items()
+    }
 
-    # 4. The prevented pattern is flagged and attributed to the pack.
+    # 4. ON + bad: the prevented pattern is flagged and attributed to the pack.
+    diagnostics = published["pack_on_bad"]
     findings = [item for item in diagnostics if item.get("code") == CANONICAL_RULE_ID]
     assert findings, f"no {CANONICAL_RULE_ID} diagnostic: {diagnostics}"
     finding = findings[0]
     assert finding["data"]["rule_pack_id"] == pack_id
-    assert finding["data"]["rule_pack_version"] == VERSION
-    assert finding["data"]["provider_rule_id"] == PROVIDER_RULE_ID
+    assert finding["data"]["rule_pack_version"] == pack.pack_version
+    assert finding["data"]["provider_rule_id"] == pack.provider_rule_id
     # Semgrep matches the whole try statement; it must cover the bare except
     # (0-based line 3 of KNOWN_BAD).
     assert finding["range"]["start"]["line"] <= 3 <= finding["range"]["end"]["line"]
-    assert CANDIDATE_ID not in json.dumps(diagnostics), (
+    assert pack.candidate_id not in json.dumps(diagnostics), (
         "the pack's reference is reported as not evaluated"
     )
 
+    # 5. The other three cases. "No diagnostic of the rule" is all that is
+    #    required of the corrected source: whether its analysis is reported
+    #    complete is recorded (``analysis_complete``), because a
+    #    semgrep_reference is confirmed executed only by a finding of it
+    #    (``analysis/sdk_session.py`` ``_unconfirmed_references``), so a clean
+    #    document under an active pack may be published as incomplete.
+    assert not cases["pack_on_corrected"]["rule_diagnostic"], published[
+        "pack_on_corrected"
+    ]
+    assert not cases["pack_off_corrected"]["rule_diagnostic"], published[
+        "pack_off_corrected"
+    ]
+    for name in ("pack_off_bad", "pack_off_corrected"):
+        assert not cases[name]["attributed_to_pack"], published[name]
+        assert pack_id not in json.dumps(published[name]), (
+            f"{name}: a session with no activated pack names the pack"
+        )
+    effect = pack_effect(cases)
+    assert effect["effect"] in ("detection", "attribution_only")
+    assert effect["corrected_source_has_no_rule_diagnostic"]
+
     if RECORD:
         record: dict[str, Any] = {
-            "schema": "l9.lsp-editor-prevention-witness/v1",
+            "schema": "l9.lsp-editor-prevention-witness/v2",
             "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "python": probe["python"],
             "wheel": {
@@ -219,18 +321,11 @@ def test_installed_wheel_flags_a_prevented_pattern_in_an_editor_session(
             "semgrep": _run("semgrep", "--version", env=env, cwd=empty)
             .strip()
             .splitlines()[0],
-            "pack": {
-                "pack_id": pack_id,
-                "pack_version": VERSION,
-                "rule": {
-                    "kind": "semgrep_reference",
-                    "canonical_rule_id": CANONICAL_RULE_ID,
-                    "candidate_id": CANDIDATE_ID,
-                },
-                "signed": "Ed25519, admitted by the trust registry",
-            },
+            "pack": pack_record(pack),
             "session": ["initialize", "initialized", "textDocument/didOpen"],
-            "document": KNOWN_BAD,
+            "documents": {"bad": KNOWN_BAD, "corrected": KNOWN_CORRECTED},
+            "cases": cases,
+            "pack_effect": effect,
             "diagnostic": {
                 key: finding.get(key)
                 for key in ("code", "range", "severity", "source", "message")
