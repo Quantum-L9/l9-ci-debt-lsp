@@ -32,6 +32,12 @@ def load_active_pack_context(
     pointer = manager.load_active()
     if pointer is None:
         raise RuntimeError("no active defense pack is configured")
+    # Activation refuses a retired pack; one retired since then must stop being
+    # served too.
+    manager.retirement.require_not_retired(
+        pack_id=pointer.pack_id,
+        pack_version=pointer.pack_version,
+    )
     references = load_semgrep_references(paths.packs / pointer.pack_id, pointer.pack_id)
     return PackContext(
         pack_id=pointer.pack_id,

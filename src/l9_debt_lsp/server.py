@@ -45,6 +45,7 @@ from l9_debt_lsp.packs.activation import (
     TELEMETRY_FAILURES,
     telemetry_consent_granted,
 )
+from l9_debt_lsp.packs.errors import PackError
 from l9_debt_lsp.packs.paths import (
     StatePaths,
     default_state_root,
@@ -204,8 +205,10 @@ def effectiveness_telemetry() -> EffectivenessTelemetry:
     return _effectiveness
 
 
-# Errors a malformed installed or activated pack can raise while it is read.
+# Errors an installed or activated pack can raise while it is read: malformed
+# state on disk, or a named pack error such as retirement.
 UNREADABLE_PACK_STATE: tuple[type[Exception], ...] = (
+    PackError,
     OSError,
     ValueError,
     KeyError,
@@ -237,13 +240,12 @@ def resolve_pack_context() -> PackContext:
             paths=state_paths,
             schema_root=SCHEMA_ROOT,
         )
-    except RuntimeError:
-        # No active pack (or a pack error the activation layer names).
-        return bootstrap_pack()
     except UNREADABLE_PACK_STATE as error:
-        # Malformed post-activation state (a corrupt pointer or pack member)
-        # must neither crash the document handler nor read as a configured,
-        # clean pack: the placeholder serves, and every evaluation says why.
+        # An active pack that cannot be used: malformed post-activation state
+        # (a corrupt pointer or pack member), or a pack error such as
+        # retirement. It must neither crash the document handler nor read as a
+        # configured, clean pack: the placeholder serves, and every evaluation
+        # says why. PackError is a RuntimeError, so this comes first.
         return replace(
             bootstrap_pack(),
             reference_limitations=(
@@ -252,6 +254,9 @@ def resolve_pack_context() -> PackContext:
                 "evaluated.",
             ),
         )
+    except RuntimeError:
+        # Nothing is activated.
+        return bootstrap_pack()
 
 
 def configured_active_pack_id() -> str | None:

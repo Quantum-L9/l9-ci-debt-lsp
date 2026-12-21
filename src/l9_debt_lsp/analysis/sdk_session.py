@@ -404,10 +404,12 @@ class SourceEvaluatorSession:
         reference the pack loader could not use.
         """
         if pack.unconfigured:
-            # No pack is installed and activated: there is no pack identity to
-            # be incompatible (D14 is about packs). Still a limitation, so the
-            # result stays explicitly baseline-only and never pack-backed.
-            return (NO_ACTIVE_PACK,)
+            # The placeholder has no pack identity to be incompatible (D14 is
+            # about packs). When it stands in for an active pack that could not
+            # be used, it carries the reason, which must not be replaced by "no
+            # pack". Either way a limitation is stated, so the result stays
+            # explicitly baseline-only and never pack-backed.
+            return pack.reference_limitations or (NO_ACTIVE_PACK,)
         limitations = list(pack.reference_limitations)
         for reference in pack.semgrep_references:
             if reference.ruleset != self._ruleset:
