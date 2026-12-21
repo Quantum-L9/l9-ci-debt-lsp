@@ -5,6 +5,13 @@ from typing import Any
 
 from .pack_references import SemgrepReference
 
+#: Identity of the placeholder served while no defense pack is installed and
+#: activated (``server.bootstrap_pack``). It is not a pack: nothing about it can
+#: be "incompatible", so analysis under it says plainly that only the packaged
+#: SDK baseline profile ran.
+UNCONFIGURED_PACK_ID = "pack_" + "0" * 64
+UNCONFIGURED_PACK_VERSION = "unconfigured"
+
 
 @dataclass(frozen=True)
 class PackContext:
@@ -20,6 +27,14 @@ class PackContext:
     reference_limitations: tuple[str, ...] = ()
     # Kinds of the pack's rules that are not semgrep_reference (never executed).
     other_rule_kinds: tuple[str, ...] = ()
+
+    @property
+    def unconfigured(self) -> bool:
+        """True for the no-pack placeholder, never for an installed pack."""
+        return (
+            self.pack_id == UNCONFIGURED_PACK_ID
+            and self.pack_version == UNCONFIGURED_PACK_VERSION
+        )
 
 
 @dataclass

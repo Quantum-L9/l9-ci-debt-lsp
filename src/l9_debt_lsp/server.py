@@ -29,7 +29,11 @@ from l9_debt_lsp.analysis.identity import (
     document_identity,
     workspace_identity,
 )
-from l9_debt_lsp.analysis.models import PackContext
+from l9_debt_lsp.analysis.models import (
+    UNCONFIGURED_PACK_ID,
+    UNCONFIGURED_PACK_VERSION,
+    PackContext,
+)
 from l9_debt_lsp.cli import schema_root
 from l9_debt_lsp.diagnostics.lsp_types import (
     to_lsp_diagnostic,
@@ -212,8 +216,8 @@ UNREADABLE_PACK_STATE: tuple[type[Exception], ...] = (
 
 def bootstrap_pack() -> PackContext:
     return PackContext(
-        pack_id="pack_" + "0" * 64,
-        pack_version="unconfigured",
+        pack_id=UNCONFIGURED_PACK_ID,
+        pack_version=UNCONFIGURED_PACK_VERSION,
         corpus_snapshot="cs_" + "0" * 64,
         compiler_version="unconfigured",
         taxonomy_version="unconfigured",
