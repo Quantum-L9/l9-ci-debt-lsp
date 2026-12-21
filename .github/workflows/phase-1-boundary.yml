@@ -5,12 +5,41 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # L6 (2026-12-21): the contract phases Core's required check runs on a pull
+  # request into main, run the same way where Core does not (push, dispatch, a
+  # pull request into another base). Repo.mk repo-validate owns the schema,
+  # capabilities, compatibility and telemetry-health checks; repo-check owns
+  # ruff and mypy. Before, every phase workflow repeated them.
+  contract:
+    name: Contract (setup, validate, check)
+    if: >-
+      github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.11"
+      - name: make setup
+        run: make setup
+      - name: make validate
+        run: make validate
+      - name: make check
+        run: make check
+
   python:
+    # TEST-NIGHTLY (2026-12-21): phase tests run on dispatch and on a pull
+    # request into another base; Core's nightly full suite runs them all.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -30,19 +59,6 @@ jobs:
         run: pytest tests/contracts
       - name: Runtime tests
         run: pytest tests/runtime
-      - name: Ruff
-        run: ruff check .
-      - name: Mypy
-        run: mypy src
-      - name: Capabilities
-        run: l9-debt-lsp-contracts capabilities
-      - name: Compatibility smoke test
-        run: |
-          l9-debt-lsp-contracts evaluate-compatibility \
-            --defense-pack tests/fixtures/packs/compatible-defense-pack.json \
-            --compatibility tests/fixtures/packs/compatible-defense-pack.json \
-            --platform linux-x86_64
-
   vscode:
     runs-on: ubuntu-latest
     defaults:
@@ -62,4 +78,7 @@ jobs:
       - name: Compile
         run: npm run compile
       - name: Client tests
+        # TEST-NIGHTLY: tests run on dispatch and a pull request into another base.
+        if: >-
+          github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != github.event.repository.default_branch)
         run: npm test
