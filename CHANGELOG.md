@@ -4,6 +4,48 @@ Notable changes to `l9-ci-debt-lsp`. The release engine reads the section that
 matches the version in `pyproject.toml`, so headings are versioned and dated
 exactly.
 
+## 1.2.0 - 2026-12-21
+
+Changes since 1.1.0, all backward compatible. One console script is added, none
+is removed, and no wire contract changes; the pack protocol and
+`l9.telemetry-event/v1` are unchanged.
+
+### Headless delivery
+
+- `l9-debt-lsp-check` opens files in the real `l9_debt_lsp.server` over stdio
+  and prints the diagnostics the server published, as `l9.lsp-check-result/v1`
+  JSON. It is for hosts that do not start plugin language servers and evaluates
+  nothing itself. A publication that does not arrive is reported `timeout`,
+  never clean (#133).
+
+### Analysis
+
+- With no defense pack active, the limitation says so ("No defense pack is
+  active; only the packaged SDK baseline profile was evaluated.") instead of
+  reporting an incompatible pack identity (D14). An installed pack keeps the D14
+  limitation (#134).
+- An active pack that cannot be used (corrupt state on disk, or retired since it
+  was activated) is named as the reason only the baseline ran. A pack retired
+  after activation is no longer evaluated or attributed (#136).
+
+### SDK binding and packaging
+
+- The `l9-ci` SDK is bound to 2.4.0 (#127), and Core's engine may auto-merge this
+  repository's pin bumps (#128). PyYAML is updated (#121).
+
+### Verification
+
+- The editor witness can run against an external published pack and pairs pack
+  on/off with bad/corrected content (#132, carried from #130). No learned pack
+  is published yet, so the learned-rule case stays unproven.
+- An installed-wheel witness covers `l9-debt-lsp-check` with the real SDK and
+  Semgrep (#133).
+- Each CI obligation has one owner: phase workflows keep only their phase tests
+  (#129, #131).
+
+The VS Code extension is not part of this release: Core's release engine builds
+and verifies only the wheel and sdist.
+
 ## 1.1.0 - 2026-12-16
 
 Changes since 1.0.0, all backward compatible. No CLI is removed and no wire
