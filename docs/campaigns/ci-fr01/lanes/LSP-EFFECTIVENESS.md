@@ -111,6 +111,12 @@ Two things block the hosted outcome:
   this lane does not do that. Smallest unblocker: the experimental pack
   release.
 
+Update 2026-12-19: the Editor Prevention Witness can now run against a
+published pack (external-pack mode, `editor-witness.yml` dispatch inputs) and
+records pack ON / OFF by bad / corrected source; see `INT-LSP.md`, "UPDATE
+2026-12-19". B2 still stands: there is no `defense-v*` release, so no learned
+production pack exists and learned-rule prevention remains unproven.
+
 Operator steps, once B2 has landed. Pilot host: the operator workstation or this
 container.
 
