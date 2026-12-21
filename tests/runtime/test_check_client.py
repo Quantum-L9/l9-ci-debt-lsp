@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from l9_debt_lsp import check
+from l9_debt_lsp import __version__, check
 from tests.runtime.test_publish_over_jsonrpc import (
     FAKE_EVALUATION,
     KNOWN_BAD,
@@ -149,6 +149,15 @@ def test_cli_prints_one_json_document(
     assert check.main(["--root", str(tmp_path), str(bad)]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["files"][0]["status"] == "published"
+
+
+def test_cli_reports_the_package_version(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        check.main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out.strip() == f"l9-debt-lsp-check {__version__}"
 
 
 def test_cli_refuses_a_nonpositive_timeout(tmp_path: Path) -> None:

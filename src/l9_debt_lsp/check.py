@@ -47,6 +47,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import IO, Any
 
+from l9_debt_lsp import __version__
+
 SCHEMA = "l9.lsp-check-result/v1"
 SERVER_MODULE = "l9_debt_lsp.server"
 
@@ -295,6 +297,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Open files in the real L9 CI Debt language server over stdio and "
             "print its published diagnostics as JSON."
         ),
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"l9-debt-lsp-check {__version__}",
     )
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument(
