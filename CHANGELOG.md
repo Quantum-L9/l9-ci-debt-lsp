@@ -24,6 +24,9 @@ is removed, and no wire contract changes; the pack protocol and
   active; only the packaged SDK baseline profile was evaluated.") instead of
   reporting an incompatible pack identity (D14). An installed pack keeps the D14
   limitation (#134).
+- An active pack that cannot be used (corrupt state on disk, or retired since it
+  was activated) is named as the reason only the baseline ran. A pack retired
+  after activation is no longer evaluated or attributed (#136).
 
 ### SDK binding and packaging
 
