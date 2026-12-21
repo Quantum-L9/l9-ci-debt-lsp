@@ -50,6 +50,7 @@ dev = [
 [project.scripts]
 l9-debt-lsp = "l9_debt_lsp.server:main"
 l9-debt-lsp-contracts = "l9_debt_lsp.cli:main"
+l9-debt-lsp-check = "l9_debt_lsp.check:main"
 [tool.hatch.metadata]
 # Required for the commit-pinned l9-ci git dependency above.
 allow-direct-references = true

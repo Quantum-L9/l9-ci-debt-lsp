@@ -181,6 +181,23 @@ Each diagnostic preserves:
 
 Incomplete analysis produces an explicit limitation diagnostic. Stale or
 cancelled results do not replace current diagnostics.
+
+### Headless hosts
+
+A host that cannot start a plugin language server (hosted Claude Code, a
+scripted observer) uses `l9-debt-lsp-check`. It is a stdio *client*: it
+starts `l9_debt_lsp.server` with the same interpreter, opens each file as an
+editor would, and prints the server's own `publishDiagnostics` as one JSON
+document (`l9.lsp-check-result/v1`). It evaluates nothing itself.
+
+```bash
+l9-debt-lsp-check --root "$PWD" --timeout 10 path/to/file.py
+```
+
+Each file is `published` (the server's diagnostics, verbatim), `unsupported`
+(no SDK source evaluator for its suffix; not sent), `timeout` (incomplete,
+never clean) or `unreadable`. A server that cannot start reports
+`server_unavailable` and exits 1.
 ## Bounded code actions
 LSP-P4 implements deterministic, explicitly approved quick fixes:
 ```text
