@@ -65,6 +65,10 @@ LANGUAGE_SUFFIX = {
 # l9_ci.evaluation at a187568: lowercase, at most 64 characters). Intelligence
 # pack ids (pack_<64 hex>) do not; operator decision D14 is pending.
 _PACK_RULESET_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+# The limitation when no defense pack is installed and activated.
+NO_ACTIVE_PACK = (
+    "No defense pack is active; only the packaged SDK baseline profile was evaluated."
+)
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.]*$")
 
 ImportModule = Callable[[str], ModuleType]
@@ -399,6 +403,13 @@ class SourceEvaluatorSession:
         is not executed here and is named, never treated as clean; so is any
         reference the pack loader could not use.
         """
+        if pack.unconfigured:
+            # The placeholder has no pack identity to be incompatible (D14 is
+            # about packs). When it stands in for an active pack that could not
+            # be used, it carries the reason, which must not be replaced by "no
+            # pack". Either way a limitation is stated, so the result stays
+            # explicitly baseline-only and never pack-backed.
+            return pack.reference_limitations or (NO_ACTIVE_PACK,)
         limitations = list(pack.reference_limitations)
         for reference in pack.semgrep_references:
             if reference.ruleset != self._ruleset:

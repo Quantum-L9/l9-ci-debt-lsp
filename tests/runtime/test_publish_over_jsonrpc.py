@@ -35,6 +35,7 @@ from l9_debt_lsp import __version__
 
 ROOT = Path(__file__).resolve().parents[2]
 D14 = "pack identity incompatible, D14"
+NO_ACTIVE_PACK = "No defense pack is active; only the packaged SDK baseline profile"
 KNOWN_BAD = "def f():\n    try:\n        g()\n    except:\n        pass\n"
 KNOWN_GOOD = "def f():\n    return 1\n"
 TIMEOUT = 30.0
@@ -376,22 +377,31 @@ def messages(diagnostics: list[dict[str, Any]]) -> str:
     return " ".join(str(item.get("message", "")) for item in diagnostics)
 
 
-def test_known_bad_edit_publishes_the_finding_and_d14(client: Any) -> None:
+# With no pack installed the server serves the unconfigured placeholder. The
+# result is still explicitly baseline-only (an incompleteness limitation), but
+# it must not blame a pack identity that does not exist (D14 is about packs).
+
+
+def test_known_bad_edit_without_a_pack_is_flagged_and_baseline_only(
+    client: Any,
+) -> None:
     language_client, workspace = client
     uri = (workspace / "app.py").as_uri()
     language_client.open(uri, KNOWN_BAD)
     diagnostics = language_client.first_publication(uri)
     assert "L9-PYTHON-BROAD-EXCEPT" in codes(diagnostics)
-    assert D14 in messages(diagnostics)
+    assert NO_ACTIVE_PACK in messages(diagnostics)
+    assert D14 not in messages(diagnostics)
 
 
-def test_known_good_edit_publishes_and_names_d14(client: Any) -> None:
+def test_known_good_edit_without_a_pack_names_baseline_only(client: Any) -> None:
     language_client, workspace = client
     uri = (workspace / "app.py").as_uri()
     language_client.open(uri, KNOWN_GOOD)
     diagnostics = language_client.first_publication(uri)
     assert "L9-PYTHON-BROAD-EXCEPT" not in codes(diagnostics)
-    assert D14 in messages(diagnostics)
+    assert NO_ACTIVE_PACK in messages(diagnostics)
+    assert D14 not in messages(diagnostics)
 
 
 def test_incomplete_scan_is_published_as_incomplete_not_clean(client: Any) -> None:
