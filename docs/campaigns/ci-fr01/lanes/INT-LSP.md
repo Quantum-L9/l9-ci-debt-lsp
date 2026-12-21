@@ -66,3 +66,57 @@ through `PR_REMEDIATE=0 make pr` after `l4_local begin` and `authorize-release`
   workflows move to Python >= 3.12 with Semgrep installed.
 - **No SDK internals.** The witness drives only the installed package's CLI
   and server; evaluation runs through `l9_ci.evaluation.evaluate_source`.
+
+## UPDATE 2026-12-19 — external-pack mode and paired cases
+
+The Editor Prevention Witness (`tests/witness/test_editor_prevention_witness.py`,
+helpers in `tests/witness/pack_source.py`, fast checks in
+`tests/runtime/test_witness_pack_source.py`) now has two additions. The
+committed record above is the earlier `v1` shape; records written from now on
+are `l9.lsp-editor-prevention-witness/v2`.
+
+- **External-pack mode.** With `L9_LSP_WITNESS_PACK_MANIFEST`,
+  `L9_LSP_WITNESS_PACK_ARCHIVE` and `L9_LSP_WITNESS_PACK_PUBLIC_KEY` all set,
+  the witness runs against that pack instead of the one it constructs. The key
+  is base64 of the 32 raw Ed25519 bytes (the manifest `public_key` form); the
+  trust registry the witness writes holds that key alone. Setting only some of
+  the three, a manifest signed by another key, or a pack that does not carry
+  `L9-PYTHON-BROAD-EXCEPT` fails the witness; none of them skips or falls back.
+  `L9_LSP_WITNESS_PACK_ORIGIN` is an optional label recorded as declared, not
+  verified. With none set the witness is the self-built pack, as before.
+- **The record names its pack source.** `pack.source` is `self_built` or
+  `external`, with the pack id, version, manifest and archive digests and
+  signer key id, so a record cannot present a constructed pack as a learned
+  one.
+- **Paired cases.** Four editor sessions run for either source: pack ON /
+  pack OFF (nothing activated, the `bootstrap_pack()` placeholder) by bad /
+  corrected source (the bare `except:` narrowed to `except ValueError:`). All
+  four outcomes are in the record under `cases`.
+- **Dispatch.** `editor-witness.yml` takes optional `workflow_dispatch` inputs
+  `defense_release_tag` and `defense_pack_public_key` (both or neither) and
+  downloads `publication-manifest.json` and the archive it names from that
+  `Quantum-L9/l9-ci-debt-intelligence` release. The release has no key asset,
+  and the key embedded in the manifest cannot vouch for itself, so the key is
+  an input. Pull-request and push runs are unchanged.
+
+What the paired cases showed (Python 3.12.3, l9-ci 2.4.0, Semgrep 1.186.0;
+same result for the self-built pack and for the test-only frozen pack of
+`tests/fixtures/packs/test-only-frozen` in external mode):
+
+| | bad source | corrected source |
+|---|---|---|
+| pack ON | `L9-PYTHON-BROAD-EXCEPT`, attributed to the pack | no rule diagnostic; published as `l9.analysis.incomplete` (the reference is confirmed only by a finding, `analysis/sdk_session.py` `_unconfirmed_references`) |
+| pack OFF | `L9-PYTHON-BROAD-EXCEPT`, attributed to the placeholder `pack_000…0` / `unconfigured`, plus `l9.analysis.incomplete` (D14) | no rule diagnostic; `l9.analysis.incomplete` (D14) |
+
+So `pack_effect.effect` is `attribution_only`: the server evaluates the SDK's
+packaged `l9-baseline` profile whatever pack is active (SDK ADR 0026 decision
+2a), and for a `semgrep_reference` to a rule that profile already packages the
+pack changes whose finding it is, not whether the pattern is flagged. The
+witness proves delivery and attribution of a pack. It does not prove that a
+pack causes a detection.
+
+**Learned-rule prevention remains unproven.** No learned production pack
+exists: `Quantum-L9/l9-ci-debt-intelligence` has no `defense-v*` release
+(checked 2026-12-19), so the dispatch path has never run against a real
+release, and the only non-self-built pack witnessed is the test-only frozen
+fixture.
