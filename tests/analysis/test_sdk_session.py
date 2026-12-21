@@ -24,11 +24,16 @@ from l9_debt_lsp.analysis.errors import (
     AnalysisCancelledError,
     StaleAnalysisResultError,
 )
-from l9_debt_lsp.analysis.models import PackContext
+from l9_debt_lsp.analysis.models import (
+    UNCONFIGURED_PACK_ID,
+    UNCONFIGURED_PACK_VERSION,
+    PackContext,
+)
 from l9_debt_lsp.analysis.null_sdk import UnavailableAnalysisSession
 from l9_debt_lsp.analysis.runtime import IncrementalAnalysisRuntime
 from l9_debt_lsp.analysis.sdk_protocol import AnalysisSession
 from l9_debt_lsp.analysis.sdk_session import (
+    NO_ACTIVE_PACK,
     EvaluatorProbe,
     SourceEvaluatorSession,
     probe_source_evaluator,
@@ -357,6 +362,41 @@ async def test_incompatible_pack_identity_is_a_named_limitation() -> None:
         and "not executable: pack identity incompatible, D14" in item
         for item in result.limitations
     )
+
+
+async def test_no_active_pack_is_baseline_only_not_d14() -> None:
+    """The no-pack placeholder is not a pack: no D14, still a limitation."""
+    bootstrap = PackContext(
+        **{
+            **PACK.__dict__,
+            "pack_id": UNCONFIGURED_PACK_ID,
+            "pack_version": UNCONFIGURED_PACK_VERSION,
+        }
+    )
+    session = await opened(FakeSDK())
+    result = await session.evaluate_document(
+        workspace_id=WORKSPACE,
+        document_id=DOCUMENT,
+        version=1,
+        pack=bootstrap,
+        cancellation=CancellationToken(),
+    )
+    assert result.limitations == (NO_ACTIVE_PACK,)
+    assert not any("D14" in item for item in result.limitations)
+
+
+async def test_a_real_pack_with_the_unconfigured_version_still_names_d14() -> None:
+    """Only the exact placeholder identity is exempt from D14."""
+    pack = PackContext(**{**PACK.__dict__, "pack_version": UNCONFIGURED_PACK_VERSION})
+    session = await opened(FakeSDK())
+    result = await session.evaluate_document(
+        workspace_id=WORKSPACE,
+        document_id=DOCUMENT,
+        version=1,
+        pack=pack,
+        cancellation=CancellationToken(),
+    )
+    assert any("D14" in item for item in result.limitations)
 
 
 async def test_pack_without_semgrep_rules_is_a_limitation_not_a_failure() -> None:
