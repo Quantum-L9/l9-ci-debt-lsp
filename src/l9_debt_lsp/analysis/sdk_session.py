@@ -167,33 +167,43 @@ class SourceEvaluatorSession:
         self._worker_slots: asyncio.Semaphore | None = None
 
     def _unconfirmed_references(
-        self, pack: PackContext, findings: tuple[dict[str, Any], ...]
+        self,
+        pack: PackContext,
+        findings: tuple[dict[str, Any], ...],
+        evaluation: Any = None,
     ) -> list[str]:
         """References to the evaluated profile this evaluation did not confirm.
 
-        The SDK's public API (``l9_ci.evaluation``, ADR 0026 decision 7) cannot
-        say which rules a profile packages, and the LSP reads no other SDK
-        module. A reference is therefore confirmed executed only by a finding
-        of this evaluation carrying both its canonical and its provider rule
-        id. Without one, a rule the profile does not package, or packages
-        under another canonical id, would read exactly like a clean document,
-        so it is named instead (fail closed).
+        A reference is confirmed executed in one of two ways. The SDK says so:
+        its public result lists the packaged rules that ran as
+        ``evaluated_rules`` (``l9_ci.evaluation``, ADR 0026 Amendment 1, schema
+        1.1.0). Or a finding of this evaluation carries both the reference's
+        canonical and provider rule id. Without either, a rule the profile
+        does not package, packages under another canonical id, or did not run
+        would read exactly like a clean document, so it is named instead (fail
+        closed). An SDK older than 1.1.0 lists nothing, so only a finding
+        confirms a reference there.
         """
-        observed = {
+        confirmed = {
             (str(item.get("canonical_rule_id")), str(item.get("provider_rule_id")))
             for item in findings
         }
+        for rule in getattr(evaluation, "evaluated_rules", ()) or ():
+            canonical = getattr(rule, "canonical_rule_id", None)
+            provider = getattr(rule, "provider_rule_id", None)
+            if isinstance(canonical, str) and isinstance(provider, str):
+                confirmed.add((canonical, provider))
         return [
             f"Defense rule {reference.canonical_rule_id} "
             f"({reference.candidate_id}) in pack {pack.pack_id} "
-            f"{pack.pack_version}: no finding confirmed that SDK profile "
-            f"{self._ruleset} runs rule {reference.provider_rule_id} as "
-            f"{reference.canonical_rule_id}, and the SDK's public API cannot "
-            "confirm it; it was not evaluated as clean."
+            f"{pack.pack_version}: the SDK did not report that profile "
+            f"{self._ruleset} ran rule {reference.provider_rule_id} as "
+            f"{reference.canonical_rule_id}, and no finding confirmed it; "
+            "it was not evaluated as clean."
             for reference in pack.semgrep_references
             if reference.ruleset == self._ruleset
             and (reference.canonical_rule_id, reference.provider_rule_id)
-            not in observed
+            not in confirmed
         ]
 
     async def open_workspace(self, *, workspace_id: str, pack: PackContext) -> None:
@@ -310,7 +320,9 @@ class SourceEvaluatorSession:
         ]
         limitations.extend(projection.limitations)
         limitations.extend(pack_limitations)
-        limitations.extend(self._unconfirmed_references(pack, projection.findings))
+        limitations.extend(
+            self._unconfirmed_references(pack, projection.findings, evaluation)
+        )
         if not complete and not limitations:
             limitations.append("SDK reported incomplete analysis without details.")
         return SDKAnalysisResult(
