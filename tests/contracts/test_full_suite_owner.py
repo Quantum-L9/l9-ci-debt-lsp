@@ -98,4 +98,9 @@ def test_every_phase_keeps_its_tests_on_the_events_tests_run() -> None:
             for retired in ("ruff check", "mypy src", "capabilities"):
                 assert retired not in runs, (path.name, name, retired)
         if path.name != CONTRACT_OWNER:
-            assert workflow[True] == {"pull_request": None, "workflow_dispatch": None}
+            # TEST_EVENTS never holds on a pull request into main, so these
+            # workflows do not start there: before, they started only to skip.
+            assert workflow[True] == {
+                "pull_request": {"branches-ignore": ["main"]},
+                "workflow_dispatch": None,
+            }
