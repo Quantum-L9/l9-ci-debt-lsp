@@ -4,6 +4,20 @@ Notable changes to `l9-ci-debt-lsp`. The release engine reads the section that
 matches the version in `pyproject.toml`, so headings are versioned and dated
 exactly.
 
+## 1.3.1 - 2026-12-22
+
+One fix since 1.3.0. No contract, schema or command changes.
+
+### Telemetry
+
+- The server's own `l9.analysis.incomplete` note is no longer counted as a
+  finding. It is still published to the editor. `diagnostic_shown`,
+  `diagnostic_dismissed` and `false_positive_disposition` now skip it, whether
+  the server emits the event or an editor reports it: the note names the active
+  pack but no rule of it, so each one would have reported an exposure for a rule
+  that does not exist. Events are spooled only under granted consent, which no
+  installation has yet.
+
 ## 1.3.0 - 2026-12-22
 
 Changes since 1.2.0. One tightening: a defense pack whose declared SDK range

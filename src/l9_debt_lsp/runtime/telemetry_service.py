@@ -3,10 +3,26 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from l9_debt_lsp.diagnostics.limitations import ANALYSIS_INCOMPLETE
 from l9_debt_lsp.packs.paths import StatePaths
 from l9_debt_lsp.telemetry.latency import latency_bucket
 from l9_debt_lsp.telemetry.paths import TelemetryPaths
 from l9_debt_lsp.telemetry.service import TelemetryService
+
+
+def _finding_data(diagnostic: dict[str, Any]) -> dict[str, Any] | None:
+    """The attribution of a rule's finding; None when no rule found anything.
+
+    Effectiveness counts what a pack's rules flag. An ``ANALYSIS_INCOMPLETE``
+    note names the active pack but no rule of it, so counting it would report
+    an exposure for a rule that does not exist.
+    """
+    data = diagnostic.get("data")
+    if not isinstance(data, dict):
+        return None
+    if data.get("canonical_rule_id") == ANALYSIS_INCOMPLETE:
+        return None
+    return data
 
 
 class EffectivenessTelemetry:
@@ -31,8 +47,8 @@ class EffectivenessTelemetry:
         self,
         diagnostic: dict[str, Any],
     ) -> None:
-        data = diagnostic.get("data")
-        if not isinstance(data, dict):
+        data = _finding_data(diagnostic)
+        if data is None:
             return
         self.service.emit(
             event_type="diagnostic_shown",
@@ -50,8 +66,8 @@ class EffectivenessTelemetry:
         self,
         diagnostic: dict[str, Any],
     ) -> None:
-        data = diagnostic.get("data")
-        if not isinstance(data, dict):
+        data = _finding_data(diagnostic)
+        if data is None:
             return
         self.service.emit(
             event_type="diagnostic_dismissed",
@@ -71,8 +87,8 @@ class EffectivenessTelemetry:
         diagnostic: dict[str, Any],
         disposition: str,
     ) -> None:
-        data = diagnostic.get("data")
-        if not isinstance(data, dict):
+        data = _finding_data(diagnostic)
+        if data is None:
             return
         self.service.emit(
             event_type="false_positive_disposition",

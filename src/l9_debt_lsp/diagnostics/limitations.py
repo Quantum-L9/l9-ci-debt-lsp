@@ -6,6 +6,10 @@ from .models import (
     Range,
 )
 
+# The server's own note that an analysis did not finish. It is published as a
+# diagnostic so the editor shows it, but no rule found anything.
+ANALYSIS_INCOMPLETE = "l9.analysis.incomplete"
+
 
 def limitation_diagnostic(
     *,
@@ -27,7 +31,7 @@ def limitation_diagnostic(
             end=Position(0, 0),
         ),
         severity=2,
-        code="l9.analysis.incomplete",
+        code=ANALYSIS_INCOMPLETE,
         source="l9-ci-debt",
         message=message,
         tags=(),
@@ -35,7 +39,7 @@ def limitation_diagnostic(
         data={
             "schema_version": "l9.diagnostic-data/v1",
             "finding_id": finding_id,
-            "canonical_rule_id": "l9.analysis.incomplete",
+            "canonical_rule_id": ANALYSIS_INCOMPLETE,
             "provider_rule_id": "l9-lsp-runtime",
             "document_identity": document_id,
             "document_version": document_version,
