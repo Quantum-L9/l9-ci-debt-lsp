@@ -48,6 +48,7 @@ from tests.analysis.test_sdk_session import (
     DOCUMENT,
     PACK,
     WORKSPACE,
+    EvaluatedRule,
     Evaluation,
     FakeSDK,
     opened,
@@ -417,10 +418,11 @@ def test_unknown_rule_kinds_are_still_refused(tmp_path: Path) -> None:
 
 
 async def test_an_unconfirmed_reference_on_a_clean_document_is_a_limitation() -> None:
-    """No finding confirms the reference ran, so a clean result is not claimed.
+    """Nothing confirms the reference ran, so a clean result is not claimed.
 
-    The SDK's public API cannot list a profile's rules, so a document with no
-    finding for the reference cannot prove the reference executed.
+    An SDK that does not list the rules it ran (before ``l9_ci.evaluation``
+    schema 1.1.0) cannot prove the reference executed on a document with no
+    finding for it.
     """
     reference = SemgrepReference(
         CANONICAL_RULE_ID, CANDIDATE_ID, PROVIDER_RULE_ID, "l9-baseline"
@@ -440,6 +442,51 @@ async def test_an_unconfirmed_reference_on_a_clean_document_is_a_limitation() ->
         CANDIDATE_ID in item and "it was not evaluated as clean" in item
         for item in result.limitations
     )
+
+
+async def _clean_result(evaluated_rules: tuple[EvaluatedRule, ...]) -> Any:
+    reference = SemgrepReference(
+        CANONICAL_RULE_ID, CANDIDATE_ID, PROVIDER_RULE_ID, "l9-baseline"
+    )
+    clean = FakeSDK(
+        respond=lambda text: Evaluation(
+            content_sha256=sha(text), evaluated_rules=evaluated_rules
+        )
+    )
+    session = await opened(clean, text="x = 1\n")
+    return await session.evaluate_document(
+        workspace_id=WORKSPACE,
+        document_id=DOCUMENT,
+        version=1,
+        pack=_context_with((reference,)),
+        cancellation=CancellationToken(),
+    )
+
+
+async def test_a_reference_the_sdk_reports_as_run_is_clean_on_a_clean_document() -> (
+    None
+):
+    """The SDK lists the referenced rule as evaluated, so clean code is clean."""
+    result = await _clean_result((EvaluatedRule(CANONICAL_RULE_ID, PROVIDER_RULE_ID),))
+
+    assert result.findings == ()
+    assert result.complete is True
+    assert not any(CANDIDATE_ID in item for item in result.limitations)
+
+
+async def test_a_reference_the_sdk_did_not_run_is_still_a_limitation() -> None:
+    """Another rule ran, or the same rule under another canonical id."""
+    for listed in (
+        (EvaluatedRule("L9-PYTHON-OTHER-RULE", "l9.baseline.python.other"),),
+        (EvaluatedRule("L9-PYTHON-RENAMED", PROVIDER_RULE_ID),),
+        (EvaluatedRule(CANONICAL_RULE_ID, "l9.baseline.python.other"),),
+    ):
+        result = await _clean_result(listed)
+
+        assert any(
+            CANDIDATE_ID in item and "it was not evaluated as clean" in item
+            for item in result.limitations
+        )
 
 
 def test_an_executed_reference_carries_no_d14_text(tmp_path: Path) -> None:
