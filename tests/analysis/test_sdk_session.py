@@ -97,6 +97,15 @@ class Evaluation:
     complete: bool = True
     path: str = "app.py"
     ruleset: str = "l9-baseline"
+    # Packaged rules the SDK reports as run (l9_ci.evaluation schema 1.1.0);
+    # empty stands for an SDK that does not list them.
+    evaluated_rules: tuple[Any, ...] = ()
+
+
+@dataclass(frozen=True)
+class EvaluatedRule:
+    canonical_rule_id: str
+    provider_rule_id: str
 
 
 class Refused(Exception):

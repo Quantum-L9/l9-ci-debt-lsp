@@ -4,6 +4,43 @@ Notable changes to `l9-ci-debt-lsp`. The release engine reads the section that
 matches the version in `pyproject.toml`, so headings are versioned and dated
 exactly.
 
+## 1.3.0 - 2026-12-22
+
+Changes since 1.2.0. One tightening: a defense pack whose declared SDK range
+excludes the installed `l9-ci` is now refused at `install-pack`, where it was
+accepted before. No published pack exists, so no installed pack is affected.
+The SDK pin moves to l9-ci 2.5.0 (#139), which is what makes the analysis
+change below take effect.
+
+### Pack compatibility
+
+- A pack's declared SDK range is enforced. `evaluate_compatibility` (and so
+  `install-pack` and `evaluate-compatibility`) adds the check
+  `sdk_version_supported`: the installed `l9-ci` version must be inside the
+  pack's `[minimum_version, maximum_version_exclusive)`. An absent SDK, an
+  absent bound or an unreadable version is incompatible. The range was read
+  from the pack before and never compared with anything.
+- `.l9/compatibility-policy.yaml` lists `semgrep_reference` among the accepted
+  rule kinds, which the code has accepted since #101.
+- The fixture `tests/fixtures/packs/compatible-defense-pack.json` declared SDK
+  `[0.1.0, 2.0.0)`, which excludes the SDK this repository pins. It now
+  declares `[2.1.0, 3.0.0)`.
+
+### Analysis
+
+- A defense pack's `semgrep_reference` is confirmed executed when the SDK
+  lists its rule in `SourceEvaluation.evaluated_rules` (`l9_ci.evaluation`
+  schema 1.1.0, l9-ci 2.5.0), not only when a finding of that rule exists. A
+  clean document under an active pack is then published as clean instead of
+  `l9.analysis.incomplete`. With an SDK that lists nothing (l9-ci 2.4.0 and
+  earlier) behaviour is unchanged and still fails closed.
+
+### Removed
+
+- `server/corpus_refresh.py`. It copied unsigned rules from a corpus directory
+  around the signed defense pack, had no caller, and wrote the compiled-rules
+  file `tests/architecture/test_serving_boundary.py` forbids.
+
 ## 1.2.0 - 2026-12-21
 
 Changes since 1.1.0, all backward compatible. One console script is added, none

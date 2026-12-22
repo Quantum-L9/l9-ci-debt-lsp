@@ -49,4 +49,7 @@ def test_removed_legacy_terms_do_not_exist_in_runtime() -> None:
 
 def test_no_legacy_corpus_compiler_exists() -> None:
     assert not (ROOT / "server/corpus_compiler.py").exists()
+    # An unsigned rule path that skipped the signed defense pack: no caller,
+    # and it wrote the compiled-rules file the next line forbids.
+    assert not (ROOT / "server/corpus_refresh.py").exists()
     assert not (ROOT / "rules/compiled_rules.json").exists()
