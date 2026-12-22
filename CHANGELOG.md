@@ -4,7 +4,13 @@ Notable changes to `l9-ci-debt-lsp`. The release engine reads the section that
 matches the version in `pyproject.toml`, so headings are versioned and dated
 exactly.
 
-## Unreleased
+## 1.3.0 - 2026-12-22
+
+Changes since 1.2.0. One tightening: a defense pack whose declared SDK range
+excludes the installed `l9-ci` is now refused at `install-pack`, where it was
+accepted before. No published pack exists, so no installed pack is affected.
+The SDK pin moves to l9-ci 2.5.0 (#139), which is what makes the analysis
+change below take effect.
 
 ### Pack compatibility
 
@@ -26,8 +32,8 @@ exactly.
   lists its rule in `SourceEvaluation.evaluated_rules` (`l9_ci.evaluation`
   schema 1.1.0, l9-ci 2.5.0), not only when a finding of that rule exists. A
   clean document under an active pack is then published as clean instead of
-  `l9.analysis.incomplete`. With an SDK that lists nothing (the 2.4.0 this
-  repository pins today) behaviour is unchanged and still fails closed.
+  `l9.analysis.incomplete`. With an SDK that lists nothing (l9-ci 2.4.0 and
+  earlier) behaviour is unchanged and still fails closed.
 
 ### Removed
 
