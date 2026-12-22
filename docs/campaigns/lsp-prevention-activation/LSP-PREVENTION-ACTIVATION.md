@@ -71,11 +71,11 @@ Status values: PASS, SATISFIED (already, with evidence), WAITING (named upstream
 |---|---|---|
 | L0 | PASS | this file |
 | L1 | moved | INTEL-LEARNING (CC-18) |
-| L2 | OPEN | release approval (CTO-QUESTION) |
+| L2 | PASS | `v1.2.0` (2026-12-21) ships L5a and is the version Cursor-Governance installs; `v1.3.0` followed on 2026-12-22 |
 | L3 | OPEN → BLOCKED for qualification | needs a desktop Cursor host |
 | L4 | OPEN → BLOCKED for qualification | needs a local terminal host |
 | L5 | OPEN | L5a in this lane, then L5b |
-| L6 | WAITING | U5 pack; consent/secret approval |
+| L6 | WAITING | U5 pack only. Consent approved (founder decision D4, CI-INTELLIGENCE-LOOP-CONVERGENCE-01, 2026-12-22). The bearer exists: it is the vault's `L9_INTELLIGENCE_INGRESS_TOKEN`. Consent and delivery are wired in Cursor-Governance #2315, which grants consent only under a published pack |
 | Q01 | WAITING | U5 (no published pack) |
 | Q02 | OPEN | L2 |
 | Q03 | OPEN | existing pack lifecycle tests plus an installed-runtime run |
@@ -86,7 +86,7 @@ Status values: PASS, SATISFIED (already, with evidence), WAITING (named upstream
 | Q08 | OPEN | L5b |
 | Q09 | OPEN | — |
 | Q10 | OPEN | — |
-| Q11 | WAITING | U5, approval |
+| Q11 | WAITING | U5 pack (approval given, see L6) |
 | Q12 | WAITING | U5, U7 |
 | Q13 | OPEN | — |
 | Q14 | OPEN | per PR: CI |

@@ -18,6 +18,10 @@ import pytest
 
 import l9_debt_lsp.server as server_module
 from l9_debt_lsp.contracts.schema import SchemaValidator
+from l9_debt_lsp.diagnostics.limitations import (
+    ANALYSIS_INCOMPLETE,
+    limitation_diagnostic,
+)
 from l9_debt_lsp.packs.activation import ActivationManager
 from l9_debt_lsp.packs.paths import StatePaths
 from l9_debt_lsp.runtime.capabilities import phase_capabilities
@@ -189,6 +193,58 @@ async def test_publish_emits_attributed_diagnostic_shown_under_consent(
         ("diagnostic_shown", "L9-PYTHON-BROAD-EXCEPT", PACK_A, "1.0.0", CORPUS),
         ("diagnostic_shown", "L9-PYTHON-OTHER", PACK_A, "1.0.0", CORPUS),
     ]
+
+
+async def test_an_incomplete_analysis_note_is_shown_but_never_counted(
+    isolated_server: StatePaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_policy(
+        isolated_server, mode="organization_controlled", consent="organization_required"
+    )
+    published: list[tuple[str, list[object]]] = []
+    monkeypatch.setattr(
+        server_module.server,
+        "publish_diagnostics",
+        lambda uri, values: published.append((uri, values)),
+    )
+    monkeypatch.setattr(server_module, "to_lsp_diagnostic", lambda value: value)
+    note = limitation_diagnostic(
+        document_id="document_" + "d" * 64,
+        document_version=1,
+        rule_pack_id=PACK_A,
+        rule_pack_version="1.0.0",
+        corpus_snapshot=CORPUS,
+        analysis_request_id="request_" + "c" * 64,
+        limitations=("Analysis timed out.",),
+    ).as_dict()
+
+    await server_module.publish_callback(
+        "untitled:fixture", [note, diagnostic("L9-PYTHON-BROAD-EXCEPT")]
+    )
+    server_module.wait_for_telemetry(timeout=10)
+
+    assert len(published[0][1]) == 2, "the editor still shows the note"
+    assert [event["canonical_rule_id"] for event in spooled(isolated_server)] == [
+        "L9-PYTHON-BROAD-EXCEPT"
+    ]
+
+
+@pytest.mark.parametrize(
+    "event",
+    ["diagnostic_shown", "diagnostic_dismissed", "false_positive_disposition"],
+)
+def test_an_editor_report_about_the_note_is_never_counted(
+    isolated_server: StatePaths, event: str
+) -> None:
+    write_policy(isolated_server, mode="user_opt_in", consent="granted")
+    note = diagnostic("L9-PYTHON-BROAD-EXCEPT")
+    data = note["data"]
+    assert isinstance(data, dict)
+    data["canonical_rule_id"] = ANALYSIS_INCOMPLETE
+    server_module.l9_telemetry_report(
+        {"event": event, "diagnostic": note, "disposition": "false_positive"}
+    )
+    assert spooled(isolated_server) == []
 
 
 async def test_publish_without_consent_publishes_but_spools_nothing(

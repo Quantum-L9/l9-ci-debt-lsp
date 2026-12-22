@@ -94,4 +94,4 @@ def test_cli_telemetry_delete_all(
 
 def test_cli_uses_package_version_for_telemetry_context() -> None:
     # Regression guard: the CLI must not hard-code a stale telemetry version.
-    assert __version__ == "1.3.0"
+    assert __version__ == "1.3.1"
