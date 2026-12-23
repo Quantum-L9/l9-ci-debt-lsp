@@ -7,7 +7,7 @@ LSP side of U7 (original L6; Q11–Q13), plus Q13–Q15 where they apply.
 
 Read these files; this spec does not restate them.
 
-| Mandate | Path (Quantum-L9/Cursor-Governance, branch `agent/cto-master/ci-learning-mesh-mandates` @ `6cb0f32`, then main) | sha256 |
+| Mandate | Path (Quantum-L9/Cursor-Governance, main) | sha256 |
 |---|---|---|
 | CI Learning and Prevention Leverage Mesh (controls) | `docs/campaigns/ci-learning-mesh/CI-LEARNING-PREVENTION-MESH-MANDATE.md` | `d3e0b7b5b28a24053f6ca70b607c1a878acd5a22e545463837038f73988b006f` |
 | LSP Prevention Activation (its Appendix A) | `docs/campaigns/ci-learning-mesh/LSP-PREVENTION-ACTIVATION-MANDATE.md` | `28c37a6c325511069ff8525a849a95da038bdb4c511e80179e8af6035e6ac4a9` |
@@ -23,6 +23,8 @@ Writable here: this repository, plus these Cursor-Governance paths:
 - `environment/agents/adapters/claude-code/hooks/ci_parity_posttool.py` and `ops/ci_parity/*`.
 
 ## L0 census (2026-12-21, read-only, re-observed)
+
+A dated baseline from before the work below. §7 holds the current state.
 
 | Subject | Observed | Classification |
 |---|---|---|
@@ -65,29 +67,72 @@ Writable here: this repository, plus these Cursor-Governance paths:
 
 ## §7 completion matrix
 
-Status values: PASS, SATISFIED (already, with evidence), WAITING (named upstream), BLOCKED (owner and smallest unblocker), OPEN.
+Refreshed 2026-12-23, after the first defense pack was published.
 
-| ID | Status | Evidence / owner / unblocker |
+Status values: PASS (with evidence and its limits), PARTIAL (the named part is
+unproven), WAITING (named upstream), BLOCKED (owner and smallest unblocker), OPEN.
+
+Evidence sources:
+
+- **Direct** — run for this refresh on a hosted Claude Code container with the
+  runtime Cursor-Governance installs: LSP 1.3.1 (`f867743`), SDK 2.5.0,
+  Semgrep 1.186.0. The pack was the real `defense-v0.1.0-exp.1`
+  (`pack_79bd41aba5ad…`, channel `experimental`, one rule,
+  `L9-PYTHON-BROAD-EXCEPT`), in a separate state root whose telemetry was never
+  granted, so no test edit was reported as a real outcome.
+- **Loop campaign** — `l9-ci-debt-intelligence`
+  `docs/campaigns/ci-intelligence-loop-convergence-01/README.md` ("Production
+  cycle, 2026-12-23"). Cited, not re-run here.
+
+| ID | Status | Evidence, limits, owner |
 |---|---|---|
 | L0 | PASS | this file |
 | L1 | moved | INTEL-LEARNING (CC-18) |
-| L2 | PASS | `v1.2.0` (2026-12-21) ships L5a and is the version Cursor-Governance installs; `v1.3.0` followed on 2026-12-22 |
-| L3 | OPEN → BLOCKED for qualification | needs a desktop Cursor host |
-| L4 | OPEN → BLOCKED for qualification | needs a local terminal host |
-| L5 | OPEN | L5a in this lane, then L5b |
-| L6 | WAITING | U5 pack only. Consent approved (founder decision D4, CI-INTELLIGENCE-LOOP-CONVERGENCE-01, 2026-12-22). The bearer exists: it is the vault's `L9_INTELLIGENCE_INGRESS_TOKEN`. Consent and delivery are wired in Cursor-Governance #2315, which grants consent only under a published pack |
-| Q01 | WAITING | U5 (no published pack) |
-| Q02 | OPEN | L2 |
-| Q03 | OPEN | existing pack lifecycle tests plus an installed-runtime run |
-| Q04 | baseline OPEN; pack-backed WAITING U5 | — |
-| Q05 | OPEN | — |
-| Q06 | BLOCKED | desktop Cursor host |
-| Q07 | BLOCKED | local terminal host |
-| Q08 | OPEN | L5b |
-| Q09 | OPEN | — |
-| Q10 | OPEN | — |
-| Q11 | WAITING | U5 pack (approval given, see L6) |
-| Q12 | WAITING | U5, U7 |
-| Q13 | OPEN | — |
-| Q14 | OPEN | per PR: CI |
-| Q15 | OPEN | per PR: CI |
+| L2 | PASS | Cursor-Governance installs the release that Core's binding engine pins (Cursor-Governance #2288; 1.2.0 by #2292, 1.3.1 by #2318) |
+| L3 | BLOCKED | No VSIX is published: Core's `l9.release/v1` contract admits no extra asset. Then a desktop Cursor host. Owners: Core for the asset, the founder for the host |
+| L4 | BLOCKED for qualification | Built and merged (Cursor-Governance #2273). Install, idempotent rerun and stepping aside for another `.py` server were run with the real CLI in a throwaway home. Needs Q07 |
+| L5 | PASS | L5a #133, L5b Cursor-Governance #2270; pack provisioning Cursor-Governance #2285 |
+| L6 | PASS | Consent and delivery wired (Cursor-Governance #2315, founder decision D4), consent only while a published pack is active. See Q11 |
+| Q01 | PASS | Loop campaign: corpus read back at 348 records, pack published by run 51213335868. Direct: the released `verification.json` says `valid`, and the LSP accepted the signature with the vault's publisher key. Limit: one rule |
+| Q02 | PASS | Direct: SessionStart installed the exact pinned revision with no manual step. With Semgrep off PATH the result is `l9.analysis.incomplete`, not clean. An SDK outside the pack's range is refused (#138, `tests/contracts/test_compatibility.py`) |
+| Q03 | PASS | Direct, real pack: refused with no trust registry, with a tampered archive and with a bad signature; accepted with the publisher key; a refused activation left the active pack in place. Rollback, retirement and recovery: `tests/packs` and `tests/security`, 49 passed. Limit: rollback has not been run between two published packs, because only one exists |
+| Q04 | PASS | Direct, see the table below. Limit: the pack changes attribution, not detection. The SDK baseline already flags this rule |
+| Q05 | PASS | `tests/concurrency` and `tests/resilience`, 5 passed. An unsupported file reports `unsupported`. The lane is silent where the native plugin delivers (Cursor-Governance `tests/ops/ci_parity/test_lsp_plugin.py`) |
+| Q06 | BLOCKED | L3, then a desktop Cursor host. Owner: the founder |
+| Q07 | BLOCKED | A local Claude terminal. Owner: the founder. Steps below |
+| Q08 | PASS | Loop campaign, step 10: an agent told nothing about the pack wrote `except Exception`, the observer named the rule, the agent narrowed it and the next check was silent. Direct: marketplace skip still set, native plugin skipped, no CI-parity job in `make pr`. Limit: one prompted edit on a scratch file, not ordinary work |
+| Q09 | BLOCKED | No Cursor cloud or headless use was observed, and none can be ruled out from here. Unblocker: the founder says whether it is used |
+| Q10 | PARTIAL | Direct: SessionStart installed the runtime and activated the pack unaided. A repeat took 0.08 s (runtime) and 0.9 s (pack), reinstalled nothing and added no activation; the observer is registered once. Unproven: isolation between concurrent worktrees |
+| Q11 | PASS | Loop campaign: a real event from the published pack was accepted by production ingress (HTTP 201) and the corpus went from 348 to 349 records. Duplicate (200) and wrong bearer (401) were shown in its rehearsal, not in production. Direct: without the organization policy, consent is `not_granted` and nothing is persisted. `tests/telemetry` and `tests/privacy`, 53 passed |
+| Q12 | WAITING | Needs more outcomes. The rehearsal's effectiveness report says `insufficient_evidence` (1 of 20). Limit: the event records that a warning was shown, not that it was acted on (loop campaign F05) |
+| Q13 | PARTIAL | Direct: one Python edit, 5 interleaved runs, median 4.53 s with the lane (4.50–4.68) and 0.01 s without it. No whole-tree run and nothing added to `make pr`. Unproven: work avoided |
+| Q14 | PARTIAL | Each change passed its repository's CI at its exact head. Not claimed: an independent Harness or Assurance verdict on this lane |
+| Q15 | PARTIAL | No change to State, Memory, the PR path, the hook template or signing keys was made by this lane's PRs. One existing SessionStart script gained a detached step (Cursor-Governance #2285). Self-reported; no independent review |
+
+### Q04 cases (direct)
+
+| Case | Published by the server |
+|---|---|
+| No pack, bare `except:` | `L9-PYTHON-BROAD-EXCEPT` with pack `unconfigured`, plus `l9.analysis.incomplete` naming the missing pack |
+| No pack, corrected | `l9.analysis.incomplete` only |
+| Published pack, bare `except:` | `L9-PYTHON-BROAD-EXCEPT` attributed to `pack_79bd41aba5ad…` 0.1.0-exp.1 |
+| Published pack, corrected | nothing: complete and clean |
+
+### Q07 witness (founder's Claude terminal)
+
+1. Start `claude` in any governed git repository. Then run
+   `python3 ~/.cursor-governance/ops/ci_parity/lsp_plugin.py ensure --check --json`
+   and keep the output. `native: true` means the plugin delivers; `conflicts`
+   names another server that owns `.py`, and the observer delivers instead.
+2. Ask Claude to create a scratch Python file containing a bare `except:`,
+   without mentioning this check.
+3. Record whether `L9-PYTHON-BROAD-EXCEPT` reaches Claude, whether Claude
+   corrects it, and whether the diagnostic then clears.
+4. Delete the scratch file; do not commit it.
+
+A terminal follows the `stable` channel by default, so until a stable pack exists
+the diagnostic comes from the SDK baseline and says that no pack is active.
+
+### Q06 witness (founder's Cursor)
+
+Waits on L3. With the extension installed, repeat steps 2 to 4 in Cursor's agent.
