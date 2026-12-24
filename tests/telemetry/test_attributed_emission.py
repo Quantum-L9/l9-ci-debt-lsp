@@ -325,9 +325,10 @@ def test_full_backlog_drops_telemetry_instead_of_queueing(
 def test_rule_outcomes_capability_matches_emission() -> None:
     """A capability claims only what some code path actually emits.
 
-    The ``"rule_outcome"`` literal appears in source only where the event type
-    is declared as supported; no code path emits it, so the ``rule_outcomes``
-    capability must not be advertised.
+    The ``"rule_outcome"`` literal appears in source where the event type is
+    declared as supported and where the server emits it for a resolved finding
+    (``runtime/telemetry_service.py``), so the ``rule_outcomes`` capability is
+    advertised. Emission itself is proven in ``test_rule_outcome.py``.
     """
     source = ROOT / "src" / "l9_debt_lsp"
     occurrences = sorted(
@@ -335,8 +336,8 @@ def test_rule_outcomes_capability_matches_emission() -> None:
         for path in source.rglob("*.py")
         for _ in re.finditer(r'"rule_outcome"', path.read_text(encoding="utf-8"))
     )
-    assert occurrences == ["telemetry/events.py"]
-    assert phase_capabilities()["capabilities"]["rule_outcomes"] is False
+    assert occurrences == ["runtime/telemetry_service.py", "telemetry/events.py"]
+    assert phase_capabilities()["capabilities"]["rule_outcomes"] is True
 
 
 def test_telemetry_fault_never_fails_activation(

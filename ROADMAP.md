@@ -71,7 +71,8 @@ Status: Implemented
 - diagnostic dispositions
 - false-positive dispositions
 - quick-fix outcomes
-- evaluation outcomes: the `rule_outcome` event class is defined, but no code
-  path emits it, so the `rule_outcomes` capability is not advertised
+- evaluation outcomes: the server emits `rule_outcome` (`finding_resolved`) when
+  a published finding is gone after a later edit; the other declared rule
+  outcomes (`finding_present`, `finding_persisted`) are not emitted
 - latency metrics
 - canonical outcome events

@@ -264,8 +264,10 @@ Permitted event classes include:
 * diagnostic shown and dismissed
 * false-positive disposition
 * quick-fix offered, applied, rejected, and outcome
-* rule outcome (permitted by the event schema, but no code path emits it, so the
-  server does not advertise the `rule_outcomes` capability)
+* rule outcome: `finding_resolved`, emitted by the server when a finding it
+  published is gone from the next complete analysis of the same open document
+  under the same pack. Counted per rule; a closed document, an incomplete
+  analysis and a pack change report nothing
 * latency bucket
 * pack activation and rollback
 

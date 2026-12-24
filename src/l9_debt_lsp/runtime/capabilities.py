@@ -107,9 +107,11 @@ def phase_capabilities(
             "telemetry_retry": True,
             "telemetry_dead_letter": True,
             "diagnostic_dispositions": True,
-            # No code path emits a `rule_outcome` event, so the capability is
-            # not advertised; a capability claims only what is emitted.
-            "rule_outcomes": False,
+            # The server emits `rule_outcome` (`finding_resolved`) when a
+            # finding it published is gone after a later edit
+            # (runtime/rule_outcomes.py); a capability claims only what is
+            # emitted.
+            "rule_outcomes": True,
             "quick_fix_outcomes": True,
             "latency_bucket_events": True,
             "telemetry_health": True,

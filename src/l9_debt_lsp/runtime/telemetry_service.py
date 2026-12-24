@@ -81,6 +81,30 @@ class EffectivenessTelemetry:
             outcome="finding_dismissed",
         )
 
+    def finding_resolved(
+        self,
+        data: dict[str, Any],
+    ) -> None:
+        """A finding the server published is gone after a later edit.
+
+        ``data`` is the attribution of the earlier finding. Its finding id and
+        analysis request are absent when the server knows how many findings of
+        the rule were resolved but not which ones.
+        """
+        if data.get("canonical_rule_id") in (None, ANALYSIS_INCOMPLETE):
+            return
+        self.service.emit(
+            event_type="rule_outcome",
+            rule_pack_id=data.get("rule_pack_id"),
+            rule_pack_version=data.get("rule_pack_version"),
+            corpus_snapshot=data.get("corpus_snapshot"),
+            canonical_rule_id=data.get("canonical_rule_id"),
+            provider_rule_id=data.get("provider_rule_id"),
+            finding_id=data.get("finding_id"),
+            analysis_request_id=data.get("analysis_request_id"),
+            outcome="finding_resolved",
+        )
+
     def disposition(
         self,
         *,
