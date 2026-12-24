@@ -17,6 +17,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+from tests.fixtures.wheel import build_and_install_wheel
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REPO_SCHEMAS = REPO_ROOT / "schemas" / "lsp"
 
@@ -71,22 +73,7 @@ def test_source_layout_resolves_schemas_outside_checkout(tmp_path: Path) -> None
 
 
 def test_installed_wheel_resolves_packaged_schemas(tmp_path: Path) -> None:
-    dist = tmp_path / "dist"
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "wheel",
-            "--no-deps",
-            "--quiet",
-            "--wheel-dir",
-            str(dist),
-            str(REPO_ROOT),
-        ],
-        check=True,
-    )
-    (wheel,) = dist.glob("l9_ci_debt_lsp-*.whl")
+    wheel, target = build_and_install_wheel(REPO_ROOT, tmp_path)
     with zipfile.ZipFile(wheel) as archive:
         packaged = sorted(
             Path(name).name
@@ -96,21 +83,6 @@ def test_installed_wheel_resolves_packaged_schemas(tmp_path: Path) -> None:
         )
     assert packaged == _repo_schema_names()
 
-    target = tmp_path / "site"
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--no-deps",
-            "--quiet",
-            "--target",
-            str(target),
-            str(wheel),
-        ],
-        check=True,
-    )
     empty = tmp_path / "cwd"
     empty.mkdir()
     result = _probe(empty, extra_path=target)

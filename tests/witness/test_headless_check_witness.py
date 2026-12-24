@@ -34,9 +34,10 @@ from tests.analysis.test_semgrep_reference import (
     build_signed_pack,
     trust,
 )
+from tests.fixtures.wheel import build_and_install_wheel
 from tests.runtime.test_publish_over_jsonrpc import KNOWN_BAD
 from tests.witness.test_editor_prevention_witness import (  # noqa: F401
-    _install_wheel,
+    ROOT,
     _run,
     witness_host,
 )
@@ -69,7 +70,7 @@ def _findings(entry: dict[str, Any]) -> list[dict[str, Any]]:
 def test_installed_check_relays_baseline_and_pack_backed_diagnosis(
     tmp_path: Path,
 ) -> None:
-    _wheel, site = _install_wheel(tmp_path)
+    _wheel, site = build_and_install_wheel(ROOT, tmp_path)
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     bad = workspace / "app.py"

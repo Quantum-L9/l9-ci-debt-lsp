@@ -83,6 +83,7 @@ from tests.analysis.test_semgrep_reference import (
     build_signed_pack,
     trust,
 )
+from tests.fixtures.wheel import build_and_install_wheel
 from tests.runtime.test_publish_over_jsonrpc import KNOWN_BAD, LanguageClient
 from tests.witness.pack_source import (
     KNOWN_CORRECTED,
@@ -141,41 +142,6 @@ def _run(*args: str, env: dict[str, str], cwd: Path) -> str:
     return completed.stdout
 
 
-def _install_wheel(tmp_path: Path) -> tuple[Path, Path]:
-    dist = tmp_path / "dist"
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "wheel",
-            "--no-deps",
-            "--quiet",
-            "--wheel-dir",
-            str(dist),
-            str(ROOT),
-        ],
-        check=True,
-    )
-    (wheel,) = dist.glob("l9_ci_debt_lsp-*.whl")
-    site = tmp_path / "site"
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--no-deps",
-            "--quiet",
-            "--target",
-            str(site),
-            str(wheel),
-        ],
-        check=True,
-    )
-    return wheel, site
-
-
 def _witness_pack(publication: Path) -> WitnessPack:
     """The external pack the environment names, else the self-built one."""
     try:
@@ -214,7 +180,7 @@ def _session(base: Path, name: str, site: Path, text: str) -> list[dict[str, Any
 def test_installed_wheel_flags_a_prevented_pattern_in_an_editor_session(
     tmp_path: Path, witness_host: None
 ) -> None:
-    wheel, site = _install_wheel(tmp_path)
+    wheel, site = build_and_install_wheel(ROOT, tmp_path)
     empty = tmp_path / "cwd"
     empty.mkdir()
     env = {**os.environ, "PYTHONPATH": str(site)}
