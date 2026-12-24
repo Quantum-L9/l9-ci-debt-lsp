@@ -33,6 +33,21 @@ def isolated_telemetry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(server_module, "_effectiveness", None)
 
 
+@pytest.fixture
+def empty_state_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Give the module-level server a state root that holds no pack.
+
+    ``server.state_paths`` is bound at import to the machine's default state
+    root (``L9_DEBT_LSP_STATE_ROOT`` or the per-user directory). On a machine
+    with an activated defense pack that root is not empty, so a test asserting
+    the no-active-pack behaviour must supply the empty root itself instead of
+    assuming the machine has none.
+    """
+    root = tmp_path / "state"
+    monkeypatch.setattr(server_module, "state_paths", StatePaths(root))
+    return root
+
+
 def test_server_version_tracks_package_version() -> None:
     assert server_module.SERVER_VERSION == __version__
 
@@ -88,14 +103,19 @@ def test_bootstrap_pack_is_the_unconfigured_placeholder() -> None:
     assert pack.pack_id.startswith("pack_")
 
 
-def test_resolve_pack_context_falls_back_to_bootstrap_when_no_active_pack() -> None:
-    # No pack is activated under the default state root in the test environment.
+def test_resolve_pack_context_falls_back_to_bootstrap_when_no_active_pack(
+    empty_state_root: Path,
+) -> None:
     pack = server_module.resolve_pack_context()
     assert pack.pack_version == "unconfigured"
 
 
-def test_configured_active_pack_id_is_none_without_activation() -> None:
+def test_configured_active_pack_id_is_none_without_activation(
+    empty_state_root: Path,
+) -> None:
     assert server_module.configured_active_pack_id() is None
+    # Reading the pointer of an empty root creates nothing under it.
+    assert not empty_state_root.exists()
 
 
 def test_plain_coerces_namespaces_and_nested_containers() -> None:
@@ -108,7 +128,9 @@ def test_plain_coerces_namespaces_and_nested_containers() -> None:
     assert coerced == {"a": 1, "b": [{"c": 2}]}
 
 
-def test_health_handler_reports_degraded_without_active_pack() -> None:
+def test_health_handler_reports_degraded_without_active_pack(
+    empty_state_root: Path,
+) -> None:
     health = server_module.l9_health(None)
     assert health["schema_version"] == "l9.runtime-health/v1"
     assert health["status"] == "degraded"
