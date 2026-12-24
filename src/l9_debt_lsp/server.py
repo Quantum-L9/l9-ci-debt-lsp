@@ -64,6 +64,7 @@ from l9_debt_lsp.runtime.diagnostic_service import (
     DiagnosticService,
 )
 from l9_debt_lsp.runtime.health import runtime_health
+from l9_debt_lsp.runtime.rule_outcomes import ResolvedFindingTracker
 from l9_debt_lsp.runtime.telemetry_service import (
     EffectivenessTelemetry,
 )
@@ -166,6 +167,63 @@ def emit_diagnostics_shown(diagnostics: list[dict[str, object]]) -> None:
                 effectiveness_telemetry().diagnostic_shown(diagnostic)
     except TELEMETRY_FAILURES:
         return
+
+
+def schedule_findings_resolved(resolved: list[dict[str, Any]]) -> bool:
+    """Queue ``rule_outcome`` emission for resolved findings off the event loop.
+
+    Same worker, backlog bound and return value as
+    ``schedule_diagnostics_shown``.
+    """
+    if not resolved:
+        return False
+    if not _telemetry_backlog.acquire(blocking=False):
+        return False
+    future = _telemetry_executor.submit(emit_findings_resolved, list(resolved))
+    future.add_done_callback(lambda _done: _telemetry_backlog.release())
+    return True
+
+
+def emit_findings_resolved(resolved: list[dict[str, Any]]) -> None:
+    """Spool a ``rule_outcome`` (``finding_resolved``) per resolved finding.
+
+    Only under granted telemetry consent, read again for every event exactly as
+    ``emit_diagnostics_shown`` does; telemetry fails closed (ADR-LSP-021..023).
+    """
+    try:
+        for data in resolved:
+            with _telemetry_lock:
+                if not telemetry_consent_granted(
+                    paths=state_paths, schema_root=SCHEMA_ROOT
+                ):
+                    return
+                effectiveness_telemetry().finding_resolved(data)
+    except TELEMETRY_FAILURES:
+        return
+
+
+# The last comparable publication of each open document, in memory only: what
+# a later edit resolved is read off the next publication (``rule_outcome``).
+resolved_findings = ResolvedFindingTracker()
+
+
+async def evaluate_publish_and_track(*, workspace_id: str, document_id: str) -> None:
+    """Evaluate and publish a document, then report what the edit resolved.
+
+    Only a publication the editor actually received is observed; a stale or
+    cancelled analysis publishes nothing and changes no baseline.
+    """
+    publication = await diagnostic_service.evaluate_and_publish(
+        workspace_id=workspace_id,
+        document_id=document_id,
+    )
+    if publication is None:
+        return
+    if workspace_by_document.get(document_id) != workspace_id:
+        # The document was closed while this evaluation ran: its diagnostics
+        # are being cleared, which resolves nothing and leaves no baseline.
+        return
+    schedule_findings_resolved(resolved_findings.observe(publication))
 
 
 publisher = DiagnosticPublisher(
@@ -308,7 +366,7 @@ async def did_open(
         text=document.text,
     )
     workspace_by_document[metadata["document_id"]] = workspace_id
-    await diagnostic_service.evaluate_and_publish(
+    await evaluate_publish_and_track(
         workspace_id=workspace_id,
         document_id=metadata["document_id"],
     )
@@ -380,7 +438,7 @@ async def _update_and_publish(
         version=version,
         text=text,
     )
-    await diagnostic_service.evaluate_and_publish(
+    await evaluate_publish_and_track(
         workspace_id=workspace_id,
         document_id=document_id,
     )
@@ -398,6 +456,7 @@ async def did_close(
     )
     if workspace_id is None:
         return
+    resolved_findings.forget(workspace_id=workspace_id, document_id=document_id)
     await diagnostic_service.close_document(
         workspace_id=workspace_id,
         document_id=document_id,

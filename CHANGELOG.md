@@ -4,6 +4,20 @@ Notable changes to `l9-ci-debt-lsp`. The release engine reads the section that
 matches the version in `pyproject.toml`, so headings are versioned and dated
 exactly.
 
+## Unreleased
+
+### Telemetry
+
+- The server now emits the declared `rule_outcome` event with outcome
+  `finding_resolved` when a finding it published is gone from the next complete
+  analysis of the same open document under the same pack, and advertises the
+  `rule_outcomes` capability. Until now a corrected warning was only ever
+  recorded as shown. Findings are counted per rule, because a finding id
+  changes when the finding moves; the event names a finding id only when
+  exactly the resolved findings' ids are gone. A closed document, an incomplete
+  or limited analysis and a pack change report nothing. No schema or contract
+  change; events are spooled only under granted consent.
+
 ## 1.3.1 - 2026-12-22
 
 One fix since 1.3.0. No contract, schema or command changes.
