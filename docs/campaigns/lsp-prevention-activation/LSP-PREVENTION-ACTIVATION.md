@@ -109,6 +109,22 @@ Evidence sources:
 | Q14 | PARTIAL | Each change passed its repository's CI at its exact head. Not claimed: an independent Harness or Assurance verdict on this lane |
 | Q15 | PARTIAL | No change to State, Memory, the PR path, the hook template or signing keys was made by this lane's PRs. One existing SessionStart script gained a detached step (Cursor-Governance #2285). Self-reported; no independent review |
 
+### Changes since the refresh, 2026-12-24
+
+These replace the rows above where they differ.
+
+| ID | Status | What changed |
+|---|---|---|
+| L3, Q06 | NOT RUN, out of scope | Founder, 2026-12-24: "skip this focus on Claude Code only for now". No VSIX is published and no Cursor host was used |
+| L4, Q07 | NOT RUN, out of scope | Same decision: a local Claude terminal was not qualified. The steps below still apply |
+| Q02 | PASS | A session whose pack install failed kept the failure for six hours. Cursor-Governance #2340 retries it after five minutes and at every SessionStart |
+| Q08 | PASS | Repeated in a hosted session with the published pack: `except Exception:` was reported right after the write, and `except OSError:` was not. The report is on the `try` statement, where the SDK rule is anchored. Limit unchanged: a scratch file, not ordinary work |
+| Q12 | WAITING | 1.4.0 emits `rule_outcome` / `finding_resolved` when a published finding is gone from the next complete analysis (#143). Intelligence counts it in a class of its own, never as prevented or accepted (`l9-ci-debt-intelligence` #215, ADR-INTEL-035). Still missing: delivered events are not retained, so no outcome is computed from production |
+
+The warning stays advisory. Founder, 2026-12-24, on a defense-pack step in
+`make pr`: "no, not now. Keep the edit-time warning. Ask again when a stable pack
+has several rules and a measured false-positive rate."
+
 ### Q04 cases (direct)
 
 | Case | Published by the server |
