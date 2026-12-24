@@ -4,7 +4,10 @@ Notable changes to `l9-ci-debt-lsp`. The release engine reads the section that
 matches the version in `pyproject.toml`, so headings are versioned and dated
 exactly.
 
-## Unreleased
+## 1.4.0 - 2026-12-24
+
+One feature since 1.3.1: the server reports a corrected finding. No schema,
+contract or command changes.
 
 ### Telemetry
 
@@ -17,6 +20,17 @@ exactly.
   exactly the resolved findings' ids are gone. A closed document, an incomplete
   or limited analysis and a pack change report nothing. No schema or contract
   change; events are spooled only under granted consent.
+
+### Documentation
+
+- The prevention completion matrix is refreshed against the first published
+  defense pack.
+
+### Tests
+
+- Three server tests that assert the no-active-pack behaviour now use an empty
+  state root of their own. They read the machine's state root before, so they
+  failed on a machine with an activated pack. No product change.
 
 ## 1.3.1 - 2026-12-22
 
