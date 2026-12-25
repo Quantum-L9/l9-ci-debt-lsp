@@ -76,3 +76,11 @@ asyncio_mode = "auto"
 python_version = "3.11"
 strict = true
 packages = ["l9_debt_lsp"]
+
+[[tool.mypy.overrides]]
+# types-jsonschema reaches rpds through referencing. rpds-py 2026.12.2 writes its
+# stub in Python 3.12 syntax, which mypy refuses to parse for python_version 3.11.
+# This package never imports rpds, so its stub is not followed.
+module = "rpds"
+follow_imports = "skip"
+follow_imports_for_stubs = true
