@@ -4,6 +4,28 @@ Notable changes to `l9-ci-debt-lsp`. The release engine reads the section that
 matches the version in `pyproject.toml`, so headings are versioned and dated
 exactly.
 
+## 1.5.0 - 2026-12-26
+
+What an outcome event counts is corrected (ADR-LSP-026). No event schema, pack
+protocol, command or result format changes.
+
+### Telemetry
+
+- `diagnostic_shown` is sent once per finding, when a publication first shows
+  it. It was sent again for every publication, so an unrelated edit counted the
+  same finding again. Counts from earlier versions are higher; `lsp_version`
+  tells them apart.
+- `l9-debt-lsp-check` can now report a corrected finding. Each check is a new
+  server, so 1.4.0 could never see one from there. What a document last showed
+  is kept, as ids and counts only, under `<state root>/outcome-baselines/`,
+  under granted consent, for 30 days at most.
+- A host that shows its reader only some lines names them in
+  `L9_DEBT_LSP_VISIBLE_LINES`; a finding outside them is published but not
+  counted as shown.
+- `l9/telemetry/report` works over the wire. The server read the decoded
+  parameters as a plain list and answered `ignored`, so an editor's dismissals,
+  dispositions and quick-fix outcomes were never recorded.
+
 ## 1.4.0 - 2026-12-24
 
 One feature since 1.3.1: the server reports a corrected finding. No schema,

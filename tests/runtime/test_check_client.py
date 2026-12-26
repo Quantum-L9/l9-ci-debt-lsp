@@ -16,11 +16,13 @@ from pathlib import Path
 import pytest
 
 from l9_debt_lsp import __version__, check
+from l9_debt_lsp.packs.paths import StatePaths
 from tests.runtime.test_publish_over_jsonrpc import (
     FAKE_EVALUATION,
     KNOWN_BAD,
     KNOWN_GOOD,
 )
+from tests.telemetry.test_attributed_emission import spooled, write_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -94,6 +96,52 @@ def test_one_session_reports_each_file_against_its_own_content(
     assert "L9-PYTHON-BROAD-EXCEPT" in _codes(by_name["bad.py"])
     assert "L9-PYTHON-BROAD-EXCEPT" not in _codes(by_name["good.py"])
     assert by_name["bad.py"]["content_sha256"] != by_name["good.py"]["content_sha256"]
+
+
+def _consent(server_env: dict[str, str]) -> None:
+    write_policy(
+        StatePaths(Path(server_env["L9_DEBT_LSP_STATE_ROOT"])),
+        mode="user_opt_in",
+        consent="granted",
+    )
+
+
+def _events(server_env: dict[str, str]) -> list[tuple[str, str | None]]:
+    events = spooled(StatePaths(Path(server_env["L9_DEBT_LSP_STATE_ROOT"])))
+    return [
+        (event["event_type"], event["outcome"])
+        for event in sorted(events, key=lambda event: event["occurred_at"])
+    ]
+
+
+def test_separate_checks_count_a_finding_once(
+    tmp_path: Path, server_env: dict[str, str]
+) -> None:
+    _consent(server_env)
+    for text in (KNOWN_BAD, "# moved\n" + KNOWN_BAD, KNOWN_GOOD):
+        edited = _write(tmp_path, "edited.py", text)
+        check.check_files([edited], root=tmp_path, env=server_env)
+    # No pack is active here, so each analysis is limited and proves no
+    # correction (tests/telemetry/test_rule_outcome.py has the complete case).
+    assert _events(server_env) == [("diagnostic_shown", None)]
+
+
+def test_a_finding_the_reader_is_not_shown_is_published_but_not_counted(
+    tmp_path: Path, server_env: dict[str, str]
+) -> None:
+    _consent(server_env)
+    bad = _write(tmp_path, "bad.py", KNOWN_BAD)
+    lines = json.dumps({str(bad.resolve()): [[90, 99]]})
+    _, result = check.check_files(
+        [bad], root=tmp_path, env={**server_env, check.VISIBLE_LINES_ENV: lines}
+    )
+    assert "L9-PYTHON-BROAD-EXCEPT" in _codes(result["files"][0])
+    assert _events(server_env) == []
+
+
+@pytest.mark.parametrize("value", [None, "", "{", "[]"])
+def test_visible_lines_that_cannot_be_read_hide_nothing(value: str | None) -> None:
+    assert check._visible_lines(value) == {}
 
 
 def test_unsupported_language_is_not_sent_and_not_clean(
