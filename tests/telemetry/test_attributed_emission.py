@@ -12,19 +12,27 @@ from __future__ import annotations
 import re
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 import l9_debt_lsp.server as server_module
+from l9_debt_lsp.analysis.identity import document_identity
 from l9_debt_lsp.contracts.schema import SchemaValidator
 from l9_debt_lsp.diagnostics.limitations import (
     ANALYSIS_INCOMPLETE,
     limitation_diagnostic,
 )
+from l9_debt_lsp.diagnostics.models import (
+    CanonicalDiagnostic,
+    DiagnosticPublication,
+    Position,
+    Range,
+)
 from l9_debt_lsp.packs.activation import ActivationManager
 from l9_debt_lsp.packs.paths import StatePaths
 from l9_debt_lsp.runtime.capabilities import phase_capabilities
+from l9_debt_lsp.runtime.rule_outcomes import FindingOutcomeTracker
 from l9_debt_lsp.telemetry.models import TelemetryPolicy
 from l9_debt_lsp.telemetry.paths import TelemetryPaths
 from l9_debt_lsp.telemetry.policy import TelemetryPolicyStore
@@ -96,6 +104,56 @@ def diagnostic(rule: str) -> dict[str, object]:
             "limitations": [],
         }
     }
+
+
+async def publish(uri: str, diagnostics: list[dict[str, object]]) -> None:
+    """Run the server's publish path once: publish, then report what it showed."""
+    document_id = document_identity(uri)
+    workspace_id = "workspace_" + "e" * 64
+
+    async def evaluate_and_publish(**_ids: str) -> DiagnosticPublication:
+        await server_module.publish_callback(uri, diagnostics)
+        at = Range(start=Position(2, 0), end=Position(2, 6))
+        return DiagnosticPublication(
+            publication_id="publication_" + "0" * 64,
+            workspace_id=workspace_id,
+            workspace_generation=1,
+            document_id=document_id,
+            document_uri=uri,
+            document_version=1,
+            rule_pack_id=PACK_A,
+            rule_pack_version="1.0.0",
+            analysis_request_id="request_" + "c" * 64,
+            analysis_status="complete",
+            diagnostics=tuple(
+                CanonicalDiagnostic(
+                    range=at,
+                    severity=2,
+                    code="rule",
+                    source="l9-ci-debt",
+                    message="finding",
+                    tags=(),
+                    related_information=(),
+                    data=cast(dict[str, Any], value["data"]),
+                )
+                for value in diagnostics
+            ),
+            limitations=(),
+        )
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            server_module.diagnostic_service,
+            "evaluate_and_publish",
+            evaluate_and_publish,
+        )
+        patch.setattr(
+            server_module, "workspace_by_document", {document_id: workspace_id}
+        )
+        patch.setattr(server_module, "finding_outcomes", FindingOutcomeTracker())
+        await server_module.evaluate_publish_and_track(
+            workspace_id=workspace_id, document_id=document_id
+        )
 
 
 @pytest.fixture
@@ -172,7 +230,7 @@ async def test_publish_emits_attributed_diagnostic_shown_under_consent(
     monkeypatch.setattr(server_module, "to_lsp_diagnostic", lambda value: value)
     shown = [diagnostic("L9-PYTHON-BROAD-EXCEPT"), diagnostic("L9-PYTHON-OTHER")]
 
-    await server_module.publish_callback("untitled:fixture", shown)
+    await publish("untitled:fixture", shown)
     server_module.wait_for_telemetry(timeout=10)
 
     assert len(published) == 1
@@ -218,9 +276,7 @@ async def test_an_incomplete_analysis_note_is_shown_but_never_counted(
         limitations=("Analysis timed out.",),
     ).as_dict()
 
-    await server_module.publish_callback(
-        "untitled:fixture", [note, diagnostic("L9-PYTHON-BROAD-EXCEPT")]
-    )
+    await publish("untitled:fixture", [note, diagnostic("L9-PYTHON-BROAD-EXCEPT")])
     server_module.wait_for_telemetry(timeout=10)
 
     assert len(published[0][1]) == 2, "the editor still shows the note"
@@ -259,9 +315,7 @@ async def test_publish_without_consent_publishes_but_spools_nothing(
     )
     monkeypatch.setattr(server_module, "to_lsp_diagnostic", lambda value: value)
 
-    await server_module.publish_callback(
-        "untitled:fixture", [diagnostic("L9-PYTHON-BROAD-EXCEPT")]
-    )
+    await publish("untitled:fixture", [diagnostic("L9-PYTHON-BROAD-EXCEPT")])
     server_module.wait_for_telemetry(timeout=10)
 
     assert len(published) == 1
@@ -288,9 +342,7 @@ async def test_publish_does_not_wait_for_telemetry(
     )
     monkeypatch.setattr(server_module, "to_lsp_diagnostic", lambda value: value)
     try:
-        await server_module.publish_callback(
-            "untitled:fixture", [diagnostic("L9-PYTHON-BROAD-EXCEPT")]
-        )
+        await publish("untitled:fixture", [diagnostic("L9-PYTHON-BROAD-EXCEPT")])
         # Publication returned while telemetry is still blocked on the worker.
         assert len(published) == 1
         assert started.wait(timeout=10)
@@ -385,7 +437,7 @@ async def test_audit_revocation_stops_emission_within_a_publication(
     monkeypatch.setattr(telemetry, "diagnostic_shown", shown_then_revoked)
     shown = [diagnostic(f"L9-PYTHON-RULE-{index}") for index in range(5)]
 
-    await server_module.publish_callback("untitled:fixture", shown)
+    await publish("untitled:fixture", shown)
     server_module.wait_for_telemetry(timeout=10)
 
     assert [event["canonical_rule_id"] for event in spooled(isolated_server)] == [
