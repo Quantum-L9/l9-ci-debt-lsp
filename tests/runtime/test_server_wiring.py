@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -185,3 +186,28 @@ def test_telemetry_report_reports_error_for_unsupported_event(
     # Unsupported events must never propagate an exception to the editor.
     result = server_module.l9_telemetry_report({"event": "does_not_exist"})
     assert result["status"] == "error"
+
+
+def test_a_report_keeps_its_keys_over_the_wire(isolated_telemetry: None) -> None:
+    """pygls hands a custom method named tuples, not dicts, as its params."""
+    message = json.loads(
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "l9/telemetry/report",
+                "params": {
+                    "event": "diagnostic_dismissed",
+                    "diagnostic": {"data": {"canonical_rule_id": "L9-RULE-1"}},
+                },
+            }
+        ),
+        object_hook=server_module.server.lsp._deserialize_message,
+    )
+    assert isinstance(message.params, tuple)
+    assert server_module._plain(message.params) == {
+        "event": "diagnostic_dismissed",
+        "diagnostic": {"data": {"canonical_rule_id": "L9-RULE-1"}},
+    }
+    # Understood, and so refused for want of consent; it used to be "ignored".
+    assert server_module.l9_telemetry_report(message.params)["status"] == "refused"

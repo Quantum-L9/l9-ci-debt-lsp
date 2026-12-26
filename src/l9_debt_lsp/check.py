@@ -29,6 +29,12 @@ reported ``server_unavailable`` and the exit status is 1.
 Usage::
 
     l9-debt-lsp-check [--root DIR] [--timeout SECONDS] FILE...
+
+A host that shows its reader only some of the published findings names those
+lines in ``L9_DEBT_LSP_VISIBLE_LINES``, a JSON object of absolute path to
+inclusive 1-based ``[first, last]`` ranges. The output is the same; only a
+finding on those lines counts as shown. A file it does not name, or an unset or
+unreadable value, means every line.
 """
 
 from __future__ import annotations
@@ -51,6 +57,7 @@ from l9_debt_lsp import __version__
 
 SCHEMA = "l9.lsp-check-result/v1"
 SERVER_MODULE = "l9_debt_lsp.server"
+VISIBLE_LINES_ENV = "L9_DEBT_LSP_VISIBLE_LINES"
 
 # LSP language ids for the suffixes the SDK source evaluator supports
 # (l9_debt_lsp.analysis.sdk_session.LANGUAGE_SUFFIX is the inverse map).
@@ -171,6 +178,14 @@ class _StdioSession:
                     pipe.close()
 
 
+def _visible_lines(value: str | None) -> dict[str, Any]:
+    try:
+        data = json.loads(value or "{}")
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def _wait_for_publication(
     session: _StdioSession, uri: str, timeout: float
 ) -> list[dict[str, Any]] | None:
@@ -232,7 +247,9 @@ def check_files(
 
     status = 0
     if pending:
-        session = _StdioSession(env if env is not None else dict(os.environ))
+        environment = env if env is not None else dict(os.environ)
+        visible = _visible_lines(environment.get(VISIBLE_LINES_ENV))
+        session = _StdioSession(environment)
         try:
             initialize = session.request(
                 "initialize",
@@ -247,6 +264,12 @@ def check_files(
             server_info = initialize.get("result", {}).get("serverInfo")
             session.notify("initialized", {})
             for entry, uri, language, text in pending:
+                # The next check is another server process, so this server
+                # keeps what the document showed (runtime/outcome_baselines).
+                session.notify(
+                    "l9/telemetry/oneShotDocument",
+                    {"uri": uri, "visibleLines": visible.get(entry["path"])},
+                )
                 session.notify(
                     "textDocument/didOpen",
                     {

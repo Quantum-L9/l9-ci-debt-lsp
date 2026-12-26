@@ -1,3 +1,3 @@
 """Quantum-L9 low-latency prevention edge."""
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"

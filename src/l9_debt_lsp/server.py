@@ -38,6 +38,7 @@ from l9_debt_lsp.cli import schema_root
 from l9_debt_lsp.diagnostics.lsp_types import (
     to_lsp_diagnostic,
 )
+from l9_debt_lsp.diagnostics.models import DiagnosticPublication
 from l9_debt_lsp.diagnostics.publisher import (
     DiagnosticPublisher,
 )
@@ -50,6 +51,7 @@ from l9_debt_lsp.packs.paths import (
     StatePaths,
     default_state_root,
 )
+from l9_debt_lsp.runtime import outcome_baselines
 from l9_debt_lsp.runtime.analysis_service import (
     build_default_runtime,
     load_active_pack_context,
@@ -64,7 +66,11 @@ from l9_debt_lsp.runtime.diagnostic_service import (
     DiagnosticService,
 )
 from l9_debt_lsp.runtime.health import runtime_health
-from l9_debt_lsp.runtime.rule_outcomes import ResolvedFindingTracker
+from l9_debt_lsp.runtime.rule_outcomes import (
+    FindingChanges,
+    FindingOutcomeTracker,
+    VisibleLines,
+)
 from l9_debt_lsp.runtime.telemetry_service import (
     EffectivenessTelemetry,
 )
@@ -98,7 +104,6 @@ async def publish_callback(
         uri,
         [to_lsp_diagnostic(value) for value in diagnostics],
     )
-    schedule_diagnostics_shown(diagnostics)
 
 
 # Server-side telemetry never runs on the LSP event loop: spooling an event
@@ -144,7 +149,7 @@ def wait_for_telemetry(timeout: float | None = None) -> None:
 
 
 def emit_diagnostics_shown(diagnostics: list[dict[str, object]]) -> None:
-    """Spool a server-side ``diagnostic_shown`` per published diagnostic.
+    """Spool a server-side ``diagnostic_shown`` per newly shown finding.
 
     Only under granted telemetry consent; the consent check reads the stored
     policy without creating one, so the default leaves no footprint. Each event
@@ -202,13 +207,48 @@ def emit_findings_resolved(resolved: list[dict[str, Any]]) -> None:
         return
 
 
-# The last comparable publication of each open document, in memory only: what
-# a later edit resolved is read off the next publication (``rule_outcome``).
-resolved_findings = ResolvedFindingTracker()
+# The last publication of each open document: what the next one newly shows
+# (``diagnostic_shown``) and what an edit resolved (``rule_outcome``) are read
+# off the difference. In memory only, except for one-shot documents.
+finding_outcomes = FindingOutcomeTracker()
+
+# Documents a one-shot client opened, with the lines its reader is shown. Their
+# baseline is kept on disk, because the next check is another server process.
+one_shot_documents: dict[str, VisibleLines] = {}
+
+
+def _consented() -> bool:
+    try:
+        return telemetry_consent_granted(paths=state_paths, schema_root=SCHEMA_ROOT)
+    except TELEMETRY_FAILURES:
+        return False
+
+
+def observe_outcomes(publication: DiagnosticPublication) -> FindingChanges:
+    """What ``publication`` newly showed and resolved; keeps the baseline."""
+    document_id = publication.document_id
+    if document_id not in one_shot_documents:
+        return finding_outcomes.observe(publication)
+    key = {"workspace_id": publication.workspace_id, "document_id": document_id}
+    keep = _consented()
+    if keep and finding_outcomes.baseline(**key) is None:
+        kept = outcome_baselines.load(state_paths, document_id)
+        if kept is not None:
+            finding_outcomes.resume(**key, baseline=kept)
+    changes = finding_outcomes.observe(publication, one_shot_documents[document_id])
+    baseline = finding_outcomes.baseline(**key)
+    if keep and baseline is not None:
+        try:
+            outcome_baselines.save(state_paths, document_id, baseline)
+        except OSError:
+            # Without the kept baseline the next check would report these
+            # findings as new again, so nothing is reported now.
+            return FindingChanges(shown=[], resolved=[])
+    return changes
 
 
 async def evaluate_publish_and_track(*, workspace_id: str, document_id: str) -> None:
-    """Evaluate and publish a document, then report what the edit resolved.
+    """Evaluate and publish a document, then report what it showed and resolved.
 
     Only a publication the editor actually received is observed; a stale or
     cancelled analysis publishes nothing and changes no baseline.
@@ -223,7 +263,9 @@ async def evaluate_publish_and_track(*, workspace_id: str, document_id: str) -> 
         # The document was closed while this evaluation ran: its diagnostics
         # are being cleared, which resolves nothing and leaves no baseline.
         return
-    schedule_findings_resolved(resolved_findings.observe(publication))
+    changes = observe_outcomes(publication)
+    schedule_diagnostics_shown([{"data": data} for data in changes.shown])
+    schedule_findings_resolved(changes.resolved)
 
 
 publisher = DiagnosticPublisher(
@@ -330,9 +372,15 @@ def configured_active_pack_id() -> str | None:
 
 
 def _plain(value: Any) -> Any:
-    """Coerce pygls-decoded params (namespaces) into plain JSON structures."""
+    """Coerce pygls-decoded params into plain JSON structures.
+
+    pygls decodes the params of a custom method as named tuples, which are
+    tuples too: read as one, an object would lose its keys.
+    """
     if isinstance(value, dict):
         return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, tuple) and hasattr(value, "_asdict"):
+        return {key: _plain(item) for key, item in value._asdict().items()}
     if isinstance(value, (list, tuple)):
         return [_plain(item) for item in value]
     if hasattr(value, "__dict__"):
@@ -456,7 +504,8 @@ async def did_close(
     )
     if workspace_id is None:
         return
-    resolved_findings.forget(workspace_id=workspace_id, document_id=document_id)
+    finding_outcomes.forget(workspace_id=workspace_id, document_id=document_id)
+    one_shot_documents.pop(document_id, None)
     await diagnostic_service.close_document(
         workspace_id=workspace_id,
         document_id=document_id,
@@ -548,6 +597,29 @@ def l9_telemetry_report(
     except Exception:
         return {"status": "error"}
     return {"status": "accepted", "event": event}
+
+
+@server.feature("l9/telemetry/oneShotDocument")
+def l9_telemetry_one_shot_document(params: Any) -> None:
+    """Announce, before ``didOpen``, a document only one check will open.
+
+    ``visibleLines`` are the inclusive 1-based ranges the client's reader is
+    shown; absent or ``null`` means every line. An unreadable announcement is
+    ignored, and the document is then treated like an editor's.
+    """
+    payload = _plain(params)
+    if not isinstance(payload, dict) or not isinstance(payload.get("uri"), str):
+        return
+    lines = payload.get("visibleLines")
+    try:
+        visible = (
+            None
+            if lines is None
+            else tuple((int(first), int(last)) for first, last in lines)
+        )
+    except (TypeError, ValueError):
+        return
+    one_shot_documents[document_identity(payload["uri"])] = visible
 
 
 def _telemetry_action(
